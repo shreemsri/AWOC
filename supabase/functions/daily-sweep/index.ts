@@ -5,21 +5,22 @@
 //  3. catches merged Track A PRs the webhook missed, refreshes flags, auto-approves (once an hour)
 //  4. publishes the leaderboard and posts it to Discord                            (once a night, 23:00 IST)
 //  5. checks merged GitHub contributions for reverts, oldest-checked first        (every run, with the time left,
-//     25 per GitHub request, up to 4 requests a run, until disputes close)
+//     up to 40 GitHub requests a run, usually one per contribution, until disputes close)
 // Every run stops starting new work after BUDGET_MS, well inside Supabase's 150-second limit.
 import { admin, handler, HttpError, json } from "../_shared/util.ts";
-import { gh, ghApp, ghGraphql } from "../_shared/github.ts";
+import { gh, ghApp, ghGraphql, ghRest } from "../_shared/github.ts";
 import { gl } from "../_shared/gitlab.ts";
 import { inWindow, WINDOW } from "../_shared/rules.ts";
 import { recordTrackA } from "../_shared/tracka.ts";
 import { DETECT_BATCH, fetchDetect, pickCandidates } from "../_shared/detect.ts";
 import { examineTrackB } from "../_shared/trackb.ts";
 import { publishAndAnnounce } from "../_shared/publishing.ts";
-import { fetchReverts, REVERT_BATCH } from "../_shared/reverts.ts";
+import { checkRevert } from "../_shared/reverts.ts";
 
 const BUDGET_MS = 100_000;
 const MAX_BATCHES = 16;
-const REVERT_BATCHES = 4;
+const REVERT_CALLS = 40;       // GitHub REST requests the revert check may use per run (~240 an hour of 5,000)
+const REVERT_MIN_LEFT = 1000;  // leave the rest of the hour's REST budget to participants' checks
 const DISPUTES_CLOSE = Date.parse("2027-03-07T23:59:59+05:30");
 const istNow = () => new Date(Date.now() + 5.5 * 3600e3);       // fields read with getUTC* give IST
 const istDay = (t: number) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
@@ -153,28 +154,36 @@ Deno.serve(handler(async (req) => {
     await attempt("publish", async () => { out.published = await publishAndAnnounce(db, null); });
   }
 
-  // 5. reverts: a merged revert PR scores the contribution 0; a revert commit alone sends it to a mentor
+  // 5. reverts: a merged revert PR (or a revert commit on the base branch) scores the contribution 0;
+  //    a revert commit that may not have landed sends it to a mentor
   if (now >= WINDOW.opens && now <= DISPUTES_CLOSE) {
     await attempt("reverts", async () => {
-      for (let b = 0; b < REVERT_BATCHES && timeLeft() > 30_000; b++) {
-        const { data: items, error } = await db.from("contributions").select("id,url,title")
-          .eq("provider", "github").eq("hand_applied", false).in("stage", ["awaiting_review", "awaiting_second", "approved"])
-          .order("revert_checked_at", { ascending: true, nullsFirst: true }).order("id").limit(REVERT_BATCH);
-        if (error) throw new Error(error.message);
-        if (!items?.length) break;
-        const res = await fetchReverts(items, ghGraphql, timeLeft);
-        remaining = res.remaining ?? remaining;
-        for (const [id, r] of res.results) {
-          if (!r) continue;
-          const { data: acted, error: e } = await db.rpc(r.kind === "reverted" ? "mark_reverted" : "flag_possible_revert", { cid: id, by_url: r.by });
-          if (e) throw new Error(e.message);
-          if (acted) out[r.kind === "reverted" ? "reverted" : "possiblyReverted"] = ((out[r.kind === "reverted" ? "reverted" : "possiblyReverted"] as number) ?? 0) + 1;
+      const { data: items, error } = await db.from("contributions").select("id,url,title,merged_at")
+        .eq("provider", "github").eq("hand_applied", false).in("stage", ["awaiting_review", "awaiting_second", "approved"])
+        .order("revert_checked_at", { ascending: true, nullsFirst: true }).order("id").limit(REVERT_CALLS);
+      if (error) throw new Error(error.message);
+      let calls = 0, left: number | null = null;
+      for (const it of items ?? []) {
+        if (calls >= REVERT_CALLS || timeLeft() < 20_000 || (left !== null && left < REVERT_MIN_LEFT)) break;
+        let r;
+        try { r = await checkRevert(it, ghRest); } catch (e) {
+          if (!(e instanceof HttpError && e.status === 504)) throw e;   // bad token or rate limit: stop and report
+          r = null;                                                     // GitHub too slow for this one: back of the queue
         }
-        // checked, or skipped after timing out alone: either way to the back of the queue
-        const { error: e2 } = await db.from("contributions").update({ revert_checked_at: new Date().toISOString() }).in("id", items.map((i) => i.id));
+        if (r) {
+          calls += r.calls; left = r.remaining ?? left;
+          if (r.result) {
+            const fn = r.result.kind === "reverted" ? "mark_reverted" : "flag_possible_revert";
+            const { data: acted, error: e } = await db.rpc(fn, { cid: it.id, by_url: r.result.by });
+            if (e) throw new Error(e.message);
+            const key = r.result.kind === "reverted" ? "reverted" : "possiblyReverted";
+            if (acted) out[key] = ((out[key] as number) ?? 0) + 1;
+          }
+        } else calls++;
+        const { error: e2 } = await db.from("contributions").update({ revert_checked_at: new Date().toISOString() }).eq("id", it.id);
         if (e2) throw new Error(e2.message);
-        if (items.length < REVERT_BATCH) break;
       }
+      out.revertChecks = calls;
     });
   }
 

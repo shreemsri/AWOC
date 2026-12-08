@@ -33,6 +33,26 @@ export async function gh(path: string, token?: string) {
   return r.json();
 }
 
+// Like gh(), but also returns the Link header (for paging) and GitHub's remaining REST budget. null = 404.
+export type RestPage = { data: any; link: string | null; remaining: number | null } | null;
+export async function ghRest(path: string): Promise<RestPage> {
+  const token = await ghToken();
+  const r = await fetch(`https://api.github.com${path}`, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "awoc-tracker",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    signal: AbortSignal.timeout(20_000),
+  }).catch((e) => { throw new HttpError(504, `GitHub did not answer: ${e instanceof Error ? e.message : e}`); });
+  // gone, or (422) a commit that exists only in someone's fork: nothing to read
+  if (r.status === 404 || r.status === 410 || r.status === 422) return null;
+  if (!r.ok) throw new HttpError(r.status >= 500 ? 504 : 502, `GitHub answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const left = Number(r.headers.get("x-ratelimit-remaining") ?? NaN);
+  return { data: await r.json(), link: r.headers.get("link"), remaining: Number.isFinite(left) ? left : null };
+}
+
 // GraphQL with the same token. Returns data and GitHub's remaining hourly budget.
 export async function ghGraphql(query: string): Promise<{ data: any; errors?: any[]; remaining: number | null }> {
   const token = await ghToken();
