@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub App setup · ABES Winter of Code 2027</title>
+<meta name="theme-color" content="#071029">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="app">
+<header class="nav" id="nav">
+  <a class="logo" href="/" aria-label="AWoC 2027 home">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 3.2v8.3"/><path d="M6.6 6.4a8 8 0 1 0 10.8 0"/></svg>awoc<span class="yr">’27</span>
+  </a>
+</header>
+
+<main class="wrap narrow">
+  <h1 class="page-title">GitHub App setup</h1>
+
+  <!-- step 1: create -->
+  <section id="stepCreate">
+    <p class="lede">This page is for an owner of the <b>acm-abes</b> GitHub organisation. It takes about two minutes and needs no technical knowledge.</p>
+    <p>AWoC uses a small GitHub App to track pull requests to the club’s Track A repos and to run the <span class="mono">/assign</span> bot on issues. It can read pull requests and comment on and assign issues in the repos you choose. It can’t change any code.</p>
+    <ol>
+      <li>Make sure you’re signed in to GitHub as an owner of acm-abes.</li>
+      <li>Press the button. GitHub shows the App’s details: just press <b>Create GitHub App for acm-abes</b> at the bottom.</li>
+      <li>You’ll come back here with a code to send to the AWoC tech team.</li>
+    </ol>
+    <form id="createForm" method="post">
+      <input type="hidden" name="manifest" id="manifest">
+      <button class="btn" type="submit">Create the App on acm-abes</button>
+    </form>
+  </section>
+
+  <!-- step 2: send the code, then install -->
+  <section id="stepCode" class="hide">
+    <p class="note ok">The App is created. Two last things:</p>
+    <h2>1. Send this code to the AWoC tech team now</h2>
+    <p>It works once, and only for the next hour.</p>
+    <p><span class="mono" id="code" style="font-size:1.2em;user-select:all"></span> <button class="btn btn-ghost btn-sm" id="copyBtn" type="button">Copy</button></p>
+    <p class="note warn hide" id="stateWarn">This code didn’t start from this browser. Only send it if you just created the App yourself.</p>
+    <h2>2. Install the App on the Track A repos</h2>
+    <p><a class="btn" id="installLink" href="https://github.com/apps/awoc-2027-tracker/installations/new" target="_blank" rel="noopener">Install the App</a></p>
+    <p class="small">Choose <b>acm-abes</b>, then <b>Only select repositories</b>, and pick the repos used for Track A. More can be added later from the organisation’s settings (Settings → GitHub Apps → AWoC 2027 Tracker → Configure). If the button doesn’t open the App, go to the organisation’s Settings → Developer settings → GitHub Apps → AWoC 2027 Tracker → Install App.</p>
+  </section>
+
+  <!-- step 3: installed -->
+  <section id="stepDone" class="hide">
+    <p class="note ok">Installed. Thank you! Let the AWoC tech team know it’s done. You can close this page.</p>
+  </section>
+</main>
+<p class="app-foot">ABES Winter of Code 2027 · <a href="/">Home</a></p>
+<script src="/js/app-setup.js"></script>
+</body>
+</html>

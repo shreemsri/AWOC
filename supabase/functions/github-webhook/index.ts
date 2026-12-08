@@ -17,13 +17,18 @@ async function isTracked(fullName: string) {
 
 function register(app: ReturnType<typeof ghApp>) {
 // ---- repos join and leave Track A when the App is installed or removed ----
-async function track(installationId: number, repos: any[] = [], active = true) {
+// Only accounts on this list can add repos (default: the club's organisation). If the App is ever made public
+// so sponsors can install it, add each sponsor's GitHub account: supabase secrets set GITHUB_ALLOWED_OWNERS=acm-abes,sponsor
+const ALLOWED = new Set((Deno.env.get("GITHUB_ALLOWED_OWNERS") ?? "acm-abes").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean));
+async function track(installationId: number, repos: any[] = [], active = true, account = "") {
+  if (active && !ALLOWED.has(account.toLowerCase())) { console.warn("ignored an installation by", account); return; }
   for (const r of repos) {
     await db.from("tracked_repos").upsert({ full_name: r.full_name.toLowerCase(), repo_id: r.id, installation_id: installationId, active });
   }
 }
-app.webhooks.on("installation.created", ({ payload }) => track(payload.installation.id, payload.repositories));
-app.webhooks.on("installation_repositories.added", ({ payload }) => track(payload.installation.id, payload.repositories_added));
+const installer = (p: any) => String(p.installation?.account?.login ?? "");
+app.webhooks.on("installation.created", ({ payload }) => track(payload.installation.id, payload.repositories, true, installer(payload)));
+app.webhooks.on("installation_repositories.added", ({ payload }) => track(payload.installation.id, payload.repositories_added, true, installer(payload)));
 app.webhooks.on("installation_repositories.removed", ({ payload }) => track(payload.installation.id, payload.repositories_removed, false));
 app.webhooks.on("installation.deleted", ({ payload }) => track(payload.installation.id, payload.repositories, false));
 

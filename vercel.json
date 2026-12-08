@@ -23,7 +23,7 @@
       ]
     },
     {
-      "source": "/(dashboard|admin|login)",
+      "source": "/(dashboard|admin|login|app-setup)",
       "headers": [
         {
           "key": "X-Robots-Tag",

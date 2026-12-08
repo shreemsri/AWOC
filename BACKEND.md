@@ -28,7 +28,7 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 
 3. **GitLab and Discord linking.** Create a gitlab.com application (scope `read_user`) and a Discord application (OAuth2), both with the same Supabase callback, and enable both providers. Turn on **Allow manual linking** (Authentication → Settings) so participants can add them to their GitHub account.
 
-4. **GitHub App** for Track A and `/assign`. Edit `github-app/manifest.json` and replace `PLACEHOLDER-PROJECT-REF`. Register it under the club's GitHub organisation (Settings → Developer settings → GitHub Apps; the permissions are in the manifest). Set a webhook secret, download a private key, then install the App on the club's Track A repos. They're added to the tracked list automatically. Install it on sponsor repos when a sponsor signs, then mark those as sponsor repos:
+4. **GitHub App** for Track A and `/assign`. An owner of acm-abes opens `https://awoc-site.vercel.app/app-setup`, presses the button and then **Create**, sends the one-time code it shows to the tooling owner, and installs the App on the Track A repos. The tooling owner turns the code into the App's keys within the hour (`POST /app-manifests/<code>/conversions`) and stores `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET` with `supabase secrets set`. Only installations by accounts in `GITHUB_ALLOWED_OWNERS` (default `acm-abes`) add tracked repos. They're added to the tracked list automatically. Install it on sponsor repos when a sponsor signs, then mark those as sponsor repos:
    `update tracked_repos set kind = 'sponsor', sponsor = '<name>' where full_name = 'owner/repo';`
 
 5. **Server settings and functions.**
