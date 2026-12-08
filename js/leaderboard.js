@@ -1,5 +1,5 @@
 // /leaderboard: the published GSoC leaderboard (and a sponsor track's, once one exists). Public read; published Mon and Thu at 20:00 IST.
-import { sb, configured, $, $$, esc, ist, header } from './app.js';
+import { sb, configured, $, $$, esc, ist, header, allRows } from './app.js';
 
 await header();
 const rows = $('#rows'), when = $('#when');
@@ -19,7 +19,7 @@ $$('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset
 
 if (configured) {
   const [{ data: lb, error }, { data: pub }] = await Promise.all([
-    sb.from('leaderboard').select('*').order('rank'),
+    allRows(() => sb.from('leaderboard').select('*').order('track').order('rank').order('user_id')),
     sb.from('publishes').select('published_at').order('published_at', { ascending: false }).limit(1),
   ]);
   if (error) when.textContent = 'Couldn’t load the leaderboard: ' + error.message;

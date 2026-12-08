@@ -8,7 +8,7 @@
   const manifest = {
     name: 'AWoC 2027 Tracker',
     url: SITE,
-    description: 'Tracks ABES Winter of Code 2027 Track A pull requests and runs the /assign bot.',
+    description: 'Tracks ABES Winter of Code 2027 sponsor-track pull requests and runs the /assign bot.',
     hook_attributes: { url: 'https://ydtivlzcqzmwyehunyly.supabase.co/functions/v1/github-webhook', active: true },
     redirect_url: SITE + '/app-setup',
     setup_url: SITE + '/app-setup?installed=1',

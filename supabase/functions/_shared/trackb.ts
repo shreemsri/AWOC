@@ -37,7 +37,9 @@ export async function examineTrackB(
     const [, o, r, n] = gh_;
     const d = await gh(`/repos/${o}/${r}/pulls/${n}`);
     if (!d) throw new HttpError(404, "We couldn't open that pull request. Is the repository public?");
-    const [files, issues] = await Promise.all([gh(`/repos/${o}/${r}/pulls/${n}/files?per_page=100`), linkedIssuesGitHub(o, r, Number(n))]);
+    // the repo's current name from GitHub (it may have been renamed or moved since the link was made)
+    const [bo, br] = String(d.base.repo.full_name).split("/");
+    const [files, issues] = await Promise.all([gh(`/repos/${bo}/${br}/pulls/${n}/files?per_page=100`), linkedIssuesGitHub(bo, br, Number(n))]);
     const listed: FileChange[] = (files ?? []).map((f: any) => ({ path: f.filename, lines: (f.additions ?? 0) + (f.deletions ?? 0) }));
     pr = { url: d.html_url, title: d.title, authorId: d.user.id, expectedId: p.github_id, opened: d.created_at, merged: d.merged_at,
       closed: d.closed_at, owner: d.base.repo.owner.login.toLowerCase(), repo: d.base.repo.full_name.toLowerCase(),
@@ -57,7 +59,9 @@ export async function examineTrackB(
       closed: d.closed_at, owner: project.namespace.full_path.split("/")[0].toLowerCase(), repo: project.path_with_namespace.toLowerCase(),
       stars: project.star_count ?? 0, lines: listed.length ? listed.reduce((t, f) => t + f.lines, 0) : null, files: listed,
       complete: !!diffs && listed.length < 100, labels: (d.labels ?? []).map(String),
-      issues: (closes ?? []).map((i: any) => ({ url: String(i.web_url), labels: (i.labels ?? []).map(String) })),
+      // only issues in this project count: an issue elsewhere (say, the participant's own repo) proves nothing
+      issues: (closes ?? []).filter((i: any) => i.project_id === project.id)
+        .map((i: any) => ({ url: String(i.web_url), labels: (i.labels ?? []).map(String) })),
       ownRepo: project.namespace.kind === "user" && project.namespace.path?.toLowerCase() === d.author.username?.toLowerCase(),
       fork: !!project.forked_from_project, selfMerged: !!d.merged_by && d.merged_by.id === d.author.id };
   }
@@ -135,10 +139,13 @@ export async function examineTrackB(
 // the issues a GitHub PR closes, with their labels (GitHub's own link, which "Closes #12" in the body also creates)
 async function linkedIssuesGitHub(owner: string, repo: string, number: number): Promise<{ url: string; labels: string[] }[]> {
   const q = `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { pullRequest(number: ${number}) {
-    closingIssuesReferences(first: 10) { nodes { url labels(first: 30) { nodes { name } } } } } } }`;
+    closingIssuesReferences(first: 10) { nodes { url repository { nameWithOwner } labels(first: 30) { nodes { name } } } } } } }`;
   const res = await ghGraphql(q);
   const nodes = res.data?.repository?.pullRequest?.closingIssuesReferences?.nodes ?? [];
-  return nodes.filter(Boolean).map((n: any) => ({ url: String(n.url), labels: (n.labels?.nodes ?? []).map((l: any) => String(l.name)) }));
+  // only issues in the PR's own repo count: "Closes me/my-repo#1" must not let anyone pick their own difficulty label
+  const here = `${owner}/${repo}`.toLowerCase();
+  return nodes.filter((n: any) => n && String(n.repository?.nameWithOwner ?? "").toLowerCase() === here)
+    .map((n: any) => ({ url: String(n.url), labels: (n.labels?.nodes ?? []).map((l: any) => String(l.name)) }));
 }
 
 
@@ -147,9 +154,10 @@ async function linkedIssuesGitHub(owner: string, repo: string, number: number): 
 // live count is used and nothing is recorded.
 export async function eventStars(db: SupabaseClient, provider: "github" | "gitlab", repo: string, live: number) {
   if (Date.now() < WINDOW.opens) return { stars: live, since: null as string | null };
-  await db.from("repo_stars").upsert({ provider, repo, stars: live }, { onConflict: "provider,repo", ignoreDuplicates: true });
-  const { data } = await db.from("repo_stars").select("stars,recorded_at").eq("provider", provider).eq("repo", repo).maybeSingle();
-  if (!data) return { stars: live, since: null };
+  const { error: e1 } = await db.from("repo_stars").upsert({ provider, repo, stars: live }, { onConflict: "provider,repo", ignoreDuplicates: true });
+  if (e1) throw new Error(`Couldn't record the repo's stars: ${e1.message}`);
+  const { data, error: e2 } = await db.from("repo_stars").select("stars,recorded_at").eq("provider", provider).eq("repo", repo).maybeSingle();
+  if (e2 || !data) throw new Error(`Couldn't read the repo's recorded stars: ${e2?.message ?? "missing"}`);
   const since = new Date(data.recorded_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
   return { stars: data.stars as number, since };
 }

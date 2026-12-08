@@ -59,6 +59,7 @@ export function meaningfulLines(files: FileChange[]) {
 }
 
 const has = (labels: string[], re: RegExp) => labels.some((l) => re.test(l));
+const TYPO = /\b(typos?|spelling|misspell(ed|ing|ings)?|grammar|grammatical|wording|whitespace|punctuation)\b/;
 const MAJOR = /\b(performance|perf|security|refactor(ing)?)\b/;
 const FEATURE = /\b(feature|enhancement)\b|kind\/feature|type:\s*feature/;
 const BUG = /\bbug\b|\bfix\b|kind\/bug|type:\s*bug/;
@@ -71,6 +72,8 @@ export function categorise(files: FileChange[], lines: number, labels: string[],
   if (complete && counted.length && counted.every((f) => TESTS.test(f.path))) return "tests";
   const ls = labels.map((l) => l.toLowerCase());
   const t = title.trim().toLowerCase();
+  // a small change described as a typo, spelling or wording fix is a typo fix wherever it is (comments, strings, messages)
+  if (complete && lines < 10 && TYPO.test(t)) return "typo";
   if (has(ls, MAJOR)) return "major";
   if (has(ls, FEATURE) || /^feat(\(|:|!|\b)/.test(t)) return "feature";
   if (has(ls, BUG) || /^fix(\(|:|!|\b|es\b|ed\b)/.test(t)) return "bugfix";

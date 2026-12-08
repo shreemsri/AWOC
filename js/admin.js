@@ -1,6 +1,6 @@
 // /admin: review queue, publish, Unstop import, blocked links, disputes and the decision log.
 // The database enforces every rule (roles, reasons, nobody reviews their own work); this page only presents it.
-import { sb, configured, $, $$, esc, ist, short, say, call, header } from './app.js';
+import { sb, configured, $, $$, esc, ist, short, say, call, header, allRows } from './app.js';
 
 // the scoring formula, as in supabase/functions/_shared/rules.ts (the database recomputes it on every decision)
 const CAT = { typo: ['Typo / minor docs', 2], docs: ['Substantial docs', 5], tests: ['Tests / CI', 6], bugfix: ['Bug fix', 10], feature: ['Feature', 15], major: ['Perf / security / refactor', 18], deps: ['Lockfiles only', 0] };
@@ -10,7 +10,7 @@ const TIER = { 1: ['Under 1,000★ ×1.0', 100], 2: ['1,000–10,000★ ×1.1', 
 const scoreB = (cat, lines, diff, org) => cat === 'deps' ? 0 : Math.round((CAT[cat][1] + bonus(lines)) * DIFF[diff][1] * TIER[org][1] / 1000);
 const OUTCOME = { approve: 'Approved', approve_hand_applied: 'Approved (hand-applied)', reject: 'Rejected', bad_faith: 'Bad faith', reopen: 'Reopened' };
 const FLAG = { no_linked_issue: 'No linked issue', issue_not_labelled: 'Issue not labelled', tiny_diff: 'Tiny diff', many_prs_one_repo_day: 'Many PRs to one repo in a day', spam_label: 'Labelled spam or invalid by maintainers',
-  similar_diff: 'Diff looks like another participant’s', applied_by_maintainer: 'Applied by maintainer', repo_is_a_fork: 'Repo is a fork', issue_claimed_by_someone_else: 'Issue was claimed by someone else', self_merged: 'Merged by the author themselves',
+  similar_diff: 'Diff looks like another participant’s', applied_by_maintainer: 'Applied by maintainer', repo_is_a_fork: 'Repo is a fork', issue_claimed_by_someone_else: 'Issue was claimed by someone else', self_merged: 'Merged by the author themselves', reopened: 'Reopened after a dispute',
   possibly_reverted: 'A commit may have reverted it', reverted: 'Reverted' };
 let me, staff = {}, lead = false;
 
@@ -48,9 +48,9 @@ function card(c) {
     </form>`}</article>`;
 }
 async function loadQueue() {
-  const { data, error } = await sb.from('contributions')
+  const { data, error } = await allRows(() => sb.from('contributions')
     .select('*, participants(github_login,name), orgs(name), decisions(mentor_id,outcome,created_at)')
-    .in('stage', ['awaiting_review', 'awaiting_second']).order('created_at');
+    .in('stage', ['awaiting_review', 'awaiting_second']).order('created_at').order('id'));
   if (error) return say($('#gate'), esc(error.message), 'err');
   let list = data;
   const assigned = me.assigned || [];
@@ -179,9 +179,16 @@ $('#csvRead').addEventListener('click', async () => {
 });
 $('#csvBtn').addEventListener('click', async () => {
   const { good } = csvRows();
-  $('#csvBtn').disabled = true; say($('#csvOut'), `Importing ${good.length} rows…`);
+  $('#csvBtn').disabled = true;
   try {
-    const r = await call('unstop-import', { rows: good });
+    // in batches, so a large export never hits the server's request size limit
+    const t = { imported: 0, skipped: 0, newlyLinked: 0 };
+    for (let i = 0; i < good.length; i += 1000) {
+      say($('#csvOut'), `Importing rows ${i + 1}–${Math.min(i + 1000, good.length)} of ${good.length}…`);
+      const r = await call('unstop-import', { rows: good.slice(i, i + 1000) });
+      t.imported += r.imported; t.skipped += r.skipped; t.newlyLinked += r.newlyLinked;
+    }
+    const r = t;
     say($('#csvOut'), `Imported ${r.imported} registrations${r.skipped ? ` (${r.skipped} skipped)` : ''}; ${r.newlyLinked} participants verified.`, 'ok');
     $('#csvPreview').classList.add('hide'); loadImport(); loadLinks();
   } catch (e) { say($('#csvOut'), esc(e.message), 'err'); $('#csvBtn').disabled = false; }
@@ -193,7 +200,7 @@ async function loadLinks() {
     .select('*, claimant:participants!link_conflicts_user_id_fkey(github_login,email), holder:participants!link_conflicts_held_by_fkey(github_login,email)')
     .is('resolved_at', null).order('created_at');
   $('#conflicts').innerHTML = data?.length ? data.map(k => `<div class="card-r" data-id="${k.id}">
-      <p><b>@${esc(k.claimant?.github_login)}</b> (${esc(k.claimant?.email)}) wants Unstop <span class="mono">${esc(k.unstop_id)}</span>, already linked to <b>@${esc(k.holder?.github_login || 'nobody now')}</b>.</p>
+      <p><b>@${esc(k.claimant?.github_login)}</b> (${esc(k.claimant?.email)}) wants Unstop <span class="mono">${esc(k.unstop_id)}</span>${k.holder ? `, already linked to <b>@${esc(k.holder.github_login)}</b>` : ', which nobody holds'}.</p>
       <p class="small">${esc(k.reason)} · ${ist(k.created_at)}</p>
       <div class="row"><button class="btn btn-sm js-give" type="button" ${lead ? '' : 'disabled'}>Give it to @${esc(k.claimant?.github_login)}</button>
       <button class="btn btn-ghost btn-sm js-dismiss" type="button" ${lead ? '' : 'disabled'}>Dismiss</button><span class="small js-out"></span></div></div>`).join('')
@@ -203,13 +210,13 @@ async function loadLinks() {
     const { error } = await sb.rpc('resolve_conflict', { conflict_id: Number(box.dataset.id), give: b.classList.contains('js-give') });
     if (error) box.querySelector('.js-out').textContent = error.message; else loadLinks();
   }));
-  const { data: w } = await sb.from('participants').select('github_login,email,unstop_claimed,created_at').is('unstop_id', null).order('created_at');
+  const { data: w } = await allRows(() => sb.from('participants').select('github_login,email,unstop_claimed,created_at').is('unstop_id', null).order('created_at').order('user_id'));
   $('#waiting').innerHTML = w?.length ? w.map(p => `<tr><td>@${esc(p.github_login)}</td><td>${esc(p.email)}</td><td class="mono">${esc(p.unstop_claimed || '—')}</td><td class="small">${ist(p.created_at)}</td></tr>`).join('') : '<tr><td colspan="4" class="small">Everyone is verified.</td></tr>';
 }
 
 /* ---------- disputes ---------- */
 async function loadDisputes() {
-  const { data } = await sb.from('disputes').select('*, participants(github_login), contributions(id,url,title,stage)').order('created_at', { ascending: false });
+  const { data } = await allRows(() => sb.from('disputes').select('*, participants(github_login), contributions(id,url,title,stage)').order('created_at', { ascending: false }).order('id'));
   $('#disputeList').innerHTML = data?.length ? data.map(d => `<div class="card-r" data-id="${d.id}" data-cid="${d.contributions?.id ?? ''}">
       <div class="row"><span class="chip ${d.status === 'open' ? 'warn' : ''}">${esc(d.status)}</span><b>@${esc(d.participants?.github_login)}</b><span class="small">${ist(d.created_at)}</span></div>
       ${d.contributions ? `<p class="small">About <a href="${esc(d.contributions.url)}" target="_blank" rel="noopener">${esc(d.contributions.title || short(d.contributions.url))}</a> (${esc(d.contributions.stage)})</p>` : ''}

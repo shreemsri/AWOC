@@ -16,6 +16,18 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const ist = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' IST' : '';
 export const short = url => String(url).replace(/^https?:\/\/(www\.)?/, '').replace('/pull/', ' #').replace('/-/merge_requests/', ' !');
 
+// every row of a query: the API returns at most 1,000 rows per request, so read page by page.
+// make() must build the same ordered query each time.
+export async function allRows(make, size = 1000) {
+  const out = [];
+  for (let from = 0; ; from += size) {
+    const { data, error } = await make().range(from, from + size - 1);
+    if (error) return { data: null, error };
+    out.push(...data);
+    if (data.length < size) return { data: out, error: null };
+  }
+}
+
 export function say(el, text, kind = '') { el.className = 'note ' + kind; el.innerHTML = text; }
 
 // call a server function and return its JSON, or throw with its message

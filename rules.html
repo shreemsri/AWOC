@@ -48,7 +48,7 @@
 
   <h2 id="accounts">2. Your accounts</h2>
   <ol>
-    <li><a href="/login">Sign in</a> to the AWoC website with GitHub. Your Unstop registration links itself by the GitHub username you gave Unstop, or else by a matching verified email. If neither matches, enter your Unstop registration ID on your dashboard.</li>
+    <li><a href="/login">Sign in</a> to the AWoC website with GitHub. Your Unstop registration links itself by the GitHub username you gave Unstop, or else by a matching verified email. If neither matches, enter your Unstop registration ID on your dashboard. An ID whose registration gives a different GitHub username goes to the organisers to check.</li>
     <li>An entered ID shows as <b>unverified</b> on the leaderboard until the organisers’ next Unstop import confirms it. Only verified participants are ranked in the final results and receive certificates and prizes.</li>
     <li>To score merge requests on GitLab-hosted organisations, also link your GitLab account.</li>
     <li>Points are tied to your account ID, so changing your GitHub username mid-event is fine.</li>
@@ -90,7 +90,7 @@
   <div class="scroll"><table class="table">
     <thead><tr><th scope="col">Type, from the files changed, the labels and the title</th><th scope="col" class="num">Points</th></tr></thead>
     <tbody>
-      <tr><td>Typo or minor docs: documentation files only, under 10 lines (only your first 3 count)</td><td class="num">2</td></tr>
+      <tr><td>Typo or minor docs: documentation files only, under 10 lines; or any change under 10 lines whose title says it fixes a typo, spelling, grammar, wording or whitespace (only your first 3 count)</td><td class="num">2</td></tr>
       <tr><td>Substantial docs: documentation files only, 10 lines or more</td><td class="num">5</td></tr>
       <tr><td>Tests or CI: test files and CI workflows only</td><td class="num">6</td></tr>
       <tr><td>Bug fix: labelled bug or fix, a title starting “fix”, or anything not matched above or below</td><td class="num">10</td></tr>
@@ -107,7 +107,7 @@
     </tbody>
   </table></div>
   <div class="scroll"><table class="table" style="margin-top:16px">
-    <thead><tr><th scope="col">Difficulty, from the labels of the issue your PR closes</th><th scope="col" class="num">Multiplier</th></tr></thead>
+    <thead><tr><th scope="col">Difficulty, from the labels of the issue your PR closes, in the same repo</th><th scope="col" class="num">Multiplier</th></tr></thead>
     <tbody>
       <tr><td>Good first issue, beginner or easy</td><td class="num">×1.0</td></tr>
       <tr><td>No linked issue, no label, or help wanted</td><td class="num">×1.2</td></tr>
@@ -128,7 +128,7 @@
   <ol>
     <li>Merged contributions to eligible GSoC orgs are found automatically on GitHub, and on gitlab.com once you link GitLab. You can also add one by hand on your <a href="/dashboard">dashboard</a>, which is required for a change the maintainer applied by hand.</li>
     <li>Every contribution is checked against these rules and scored automatically. A contribution with no warning signs counts 24 hours after it merges (on 4 Mar, straight away).</li>
-    <li>Warning signs send it to a reviewer instead: you merged it yourself, it was applied by hand, the repo is a fork, the maintainers labelled it spam or invalid, many PRs to one repo in a day, a diff matching another participant’s, or a possible revert. Reviewers can see every contribution and score, and can correct the type or difficulty.</li>
+    <li>Warning signs send it to a reviewer instead: you merged it yourself, it was applied by hand, the repo is a fork, the maintainers labelled it spam or invalid, many PRs to one repo in a day, a diff matching another participant’s, or a possible revert. Reviewers can see every contribution and score, and can correct the type, difficulty or repo tier. A contribution reopened after a dispute always waits for a reviewer.</li>
     <li>Mentors and organisers never review, reopen or settle disputes about their own contributions or accounts.</li>
     <li>Every decision, automatic or by a reviewer, is logged and can be disputed. The leaderboard is published on session days, every <b>Monday and Thursday at 20:00 IST</b>, with everything decided by 12:00 that day; your dashboard shows each contribution’s score as soon as it’s found.</li>
   </ol>

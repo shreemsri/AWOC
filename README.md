@@ -50,12 +50,12 @@ The dates live in two places that must agree: `js/config.js` (what the pages sho
 ### From PR to leaderboard
 
 1. A participant opens a PR to an eligible org in February. They don't have to submit anything.
-2. Every 10 minutes the sweep looks up participants' merged PRs and records new ones, usually within about an hour.
+2. Every 10 minutes the sweep looks up participants' merged PRs and records new ones, usually within about an hour. Detection runs until 4 Mar 06:00 IST, so merges just before the 3 Mar deadline are still found.
 3. Each PR is checked: author, dates, org, not the participant's own repo. Then it is scored with the formula below.
 4. **Clean** PRs, with no warning flags, are approved automatically 24 hours after merging. The wait gives the day's flags time to appear. On 4 Mar the wait no longer applies.
 5. **Flagged** PRs wait for one reviewer on `/admin`, who can approve, correct the type, difficulty or repo tier, reject, or mark bad faith. Nobody can review their own work.
-6. The leaderboard is published every **Monday and Thursday at 20:00 IST** (session days), counting decisions made by 12:00 IST that day, and posted to Discord. Organisers can also publish at any time with a button.
-7. Participants can dispute a decision until 3 Mar 23:59. A lead or organiser can reopen a decision, which sends it back to the review queue.
+6. The leaderboard is published every **Monday and Thursday at 20:00 IST** (session days), counting decisions made by 12:00 IST that day, and posted to Discord. The last one, on Thursday 4 Mar, counts every decision. Organisers can also publish at any time with a button.
+7. Participants can dispute a decision until 3 Mar 23:59. A lead or organiser can reopen a decision, which sends it back to the review queue, flagged “reopened” so a reviewer (not the automatic approval) decides it.
 
 A participant can also submit a PR by hand on `/dashboard`, for example when a maintainer applied their change by hand instead of merging it. A hand-applied change always goes to a reviewer, with proof attached.
 
@@ -67,7 +67,7 @@ A participant can also submit a PR by hand on `/dashboard`, for example when a m
 
 | Type | Base | How it is decided |
 | --- | --- | --- |
-| Typo / minor docs | 2 | Only docs files changed, under 10 lines |
+| Typo / minor docs | 2 | Only docs files changed, under 10 lines; or any change under 10 lines titled as a typo, spelling, grammar, wording or whitespace fix |
 | Substantial docs | 5 | Only docs files changed, 10+ lines |
 | Tests / CI | 6 | Only test or CI files changed |
 | Bug fix | 10 | `bug` / `fix` label or a `fix:` title; also the default |
@@ -84,7 +84,7 @@ A participant can also submit a PR by hand on `/dashboard`, for example when a m
 
 "Meaningful lines" are lines added plus lines removed, leaving out lockfiles, generated, vendored, minified and binary files.
 
-| Difficulty, from the labels of the issue the PR closes | Multiplier |
+| Difficulty, from the labels of the issue the PR closes (issues in other repos are ignored) | Multiplier |
 | --- | --- |
 | Good first issue, beginner or easy | ×1.0 |
 | No linked issue, no label, or help wanted | ×1.2 |
@@ -182,6 +182,8 @@ Postgres with row-level security on every table. The pages talk to the database 
 | `sweep_state` | Where the sweep is up to, its last run, last error and last publish |
 | `tracked_repos`, `issue_claims` | Sponsor track only: repos the GitHub App watches and `/assign` claims |
 
+The site reads long lists (leaderboard, review queue, disputes) page by page, because the API returns at most 1,000 rows per request.
+
 Main SQL functions: `points_b()` (the scoring formula), `auto_approve()`, `refresh_flags()`, `decide()`, `reopen()`, `publish_leaderboard()`, `rematch_unstop()`, `resolve_conflict()`, `mark_reverted()` / `flag_possible_revert()`, `health()`.
 
 Migrations, in order:
@@ -198,6 +200,7 @@ Migrations, in order:
 | `20261208000400_review_integrity.sql` | Nobody reviews their own work; revert handling |
 | `20261208000500_gsoc_auto_scoring.sql` | GSoC-only automatic scoring, typo cap, Mon/Thu publishing, Unstop GitHub matching |
 | `20261208000600_star_tiers.sql` | Star tiers ×1.0 / ×1.1 / ×1.2, `repo_stars`, reviewer tier override |
+| `20261209000000_audit_fixes.sql` | Server access to `repo_stars`; reopened contributions wait for a reviewer; typed Unstop IDs checked against the registration's GitHub username |
 
 ### Edge functions (`supabase/functions/`, Deno)
 
@@ -228,7 +231,7 @@ Shared code in `_shared/`:
 Unstop has no API, so organisers upload its CSV export on `/admin` (about once a week, and once before results). A participant is linked by, in order:
 1. the GitHub username on the Unstop form, if exactly one registration has it;
 2. their verified email;
-3. an Unstop ID they type on the dashboard. This shows as unverified until an import confirms it.
+3. an Unstop ID they type on the dashboard. This shows as unverified until an import confirms it. If that registration gives a different GitHub username, it isn't linked: it goes to the organisers on `/admin`.
 
 ### Reverts
 

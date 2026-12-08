@@ -1,11 +1,11 @@
 // The sweep. pg_cron calls it every 10 minutes (migration 20261208000100_schedule.sql). Each run:
 //  1. frees /assign claims that passed 48 hours without a PR (sponsor tracks only)   (every run)
-//  2. finds participants' merged PRs to GSoC orgs automatically and scores them    (every run, 1 Feb until an hour after
-//     25 participants per GitHub request, up to 16 requests a run                     the 3 Mar merge deadline)
+//  2. finds participants' merged PRs to GSoC orgs automatically and scores them    (every run, 1 Feb until six hours
+//     25 participants per GitHub request, up to 16 requests a run                     after the 3 Mar merge deadline)
 //  3. refreshes warning flags and approves clean contributions 24 hours after merging (every run; on results day,
 //     sponsor-track PRs the webhook missed are caught once an hour                    without the 24 hours)
 //  4. publishes the leaderboard and posts it to Discord                               (Mon and Thu from 20:00 IST,
-//     counting decisions made by 12:00 IST that day                                    1 Feb – 4 Mar)
+//     counting decisions made by 12:00 IST that day; on 4 Mar, everything             1 Feb – 4 Mar)
 //  5. checks merged GitHub contributions for reverts, oldest-checked first           (every run, with the time left,
 //     up to 40 GitHub requests a run, usually one per contribution, until results day ends)
 // Every run stops starting new work after BUDGET_MS, well inside Supabase's 150-second limit.
@@ -23,7 +23,9 @@ const BUDGET_MS = 100_000;
 const MAX_BATCHES = 16;
 const REVERT_CALLS = 40;       // GitHub REST requests the revert check may use per run (~240 an hour of 5,000)
 const REVERT_MIN_LEFT = 1000;  // leave the rest of the hour's REST budget to participants' checks
-const DETECT_UNTIL = WINDOW.mergeBy + 3600e3;   // an hour past the merge deadline, to catch last-minute merges
+// six hours past the merge deadline: a full pass over every participant can take more than an hour once there are
+// thousands, and last-minute merges must still be found (hand submissions close at the deadline)
+const DETECT_UNTIL = WINDOW.mergeBy + 6 * 3600e3;
 const istNow = () => new Date(Date.now() + 5.5 * 3600e3);       // fields read with getUTC* give IST
 const istDay = (t: number) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
 
@@ -154,8 +156,9 @@ Deno.serve(handler(async (req) => {
   const due = Date.parse(`${istDay(now)}T20:00:00+05:30`);   // a by-hand publish earlier that day doesn't replace this one
   if (now >= WINDOW.opens && now <= RESULTS_DAY_END && [1, 4].includes(ist.getUTCDay()) && now >= due
       && (!state?.last_publish || Date.parse(state.last_publish) < due)) {
-    const noon = new Date(`${istDay(now)}T12:00:00+05:30`).toISOString();
-    await attempt("publish", async () => { out.published = await publishAndAnnounce(db, null, noon); });
+    // results day (4 Mar): the final publish counts every decision, including those made after noon
+    const upto = now >= WINDOW.final ? null : new Date(`${istDay(now)}T12:00:00+05:30`).toISOString();
+    await attempt("publish", async () => { out.published = await publishAndAnnounce(db, null, upto); });
   }
 
   // 5. reverts: a merged revert PR (or a revert commit on the base branch) scores the contribution 0;

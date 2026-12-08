@@ -5,7 +5,7 @@ const STEPS = ['Found', 'Scored', 'Counting', 'Decided', 'Published'];
 const STAGE_TEXT = { awaiting_review: 'Being checked', awaiting_second: 'With a reviewer', approved: 'Approved', rejected: 'Rejected', bad_faith: 'Marked bad faith' };
 const CATEGORY = { typo: 'Typo / minor docs', docs: 'Substantial docs', tests: 'Tests / CI', bugfix: 'Bug fix', feature: 'Feature', major: 'Perf / security / refactor', deps: 'Lockfiles only' };
 const FLAGGED = { self_merged: 'you merged it yourself', applied_by_maintainer: 'applied by hand', repo_is_a_fork: 'the repo is a fork', spam_label: 'labelled spam or invalid',
-  many_prs_one_repo_day: 'many PRs to one repo in a day', similar_diff: 'matches another participant’s change', possibly_reverted: 'a commit may have reverted it' };
+  many_prs_one_repo_day: 'many PRs to one repo in a day', similar_diff: 'matches another participant’s change', possibly_reverted: 'a commit may have reverted it', reopened: 'it was reopened after a dispute' };
 let me = null;
 
 function renderAccount(res) {

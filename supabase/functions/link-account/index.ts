@@ -57,8 +57,16 @@ Deno.serve(handler(async (req) => {
     let candidates: string[] = [];
     if (typed) {
       if (typed.length > 64) throw new HttpError(400, "That doesn't look like an Unstop registration ID.");
-      const { data: reg } = await db.from("unstop_registrations").select("unstop_id").eq("unstop_id", typed).maybeSingle();
-      if (!reg) {
+      const { data: reg } = await db.from("unstop_registrations").select("unstop_id,github").eq("unstop_id", typed).maybeSingle();
+      if (reg?.github && reg.github !== String(p.github_login).toLowerCase()) {
+        // the registration names a different GitHub account: an organiser decides
+        const { data: open } = await db.from("link_conflicts").select("id").eq("user_id", user.id).eq("unstop_id", typed).is("resolved_at", null).maybeSingle();
+        if (!open) {
+          await db.from("link_conflicts").insert({ user_id: user.id, unstop_id: typed, held_by: null,
+            reason: `Typed an Unstop ID whose registration gives the GitHub username @${reg.github}` });
+        }
+        message = "That Unstop registration gives a different GitHub username, so we've sent it to the organisers to check.";
+      } else if (!reg) {
         // not imported yet: keep it as unverified; the next import confirms it (rematch_unstop)
         const saved = await db.from("participants").update({ unstop_claimed: typed, updated_at: new Date().toISOString() })
           .eq("user_id", user.id).select().single();
