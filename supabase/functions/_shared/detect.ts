@@ -1,16 +1,16 @@
 // Automatic Track B detection: one GraphQL request looks up the February pull requests of up to
 // DETECT_BATCH participants at once (GitHub charges about 1 point per request; 5,000 points an hour).
 // Only PRs that pass the quick filters below go on to the full checks in trackb.ts.
-import { mergedOk, openedOk } from "./rules.ts";
+import { mergedOk, openedOk, WINDOW } from "./rules.ts";
 import { HttpError } from "./util.ts";
 
 export const DETECT_BATCH = 25;
-// contributionsCollection counts a PR in the window it was opened, which is what the rules need
-const FROM = "2027-01-31T18:30:00Z", TO = "2027-02-28T18:29:59Z";
+// contributionsCollection counts a PR in the window it was opened, which is what the rules need (a dry run's window before 1 Feb)
 
 export type DetectParticipant = { user_id: string; github_id: number; github_login: string };
 
 export function detectQuery(people: DetectParticipant[]) {
+  const FROM = new Date(WINDOW.opens).toISOString(), TO = new Date(WINDOW.openBy).toISOString();
   const users = people.map((p, i) => `u${i}: user(login: ${JSON.stringify(p.github_login)}) { databaseId
     contributionsCollection(from: "${FROM}", to: "${TO}") { pullRequestContributions(first: 100) {
       pageInfo { hasNextPage }

@@ -12,7 +12,7 @@
 import { admin, handler, HttpError, json } from "../_shared/util.ts";
 import { gh, ghApp, ghGraphql, ghRest } from "../_shared/github.ts";
 import { gl } from "../_shared/gitlab.ts";
-import { mergedOk, openedOk, RESULTS_DAY_END, WINDOW } from "../_shared/rules.ts";
+import { dryRun, EVENT, mergedOk, openedOk, RESULTS_DAY_END, WINDOW } from "../_shared/rules.ts";
 import { recordTrackA } from "../_shared/tracka.ts";
 import { DETECT_BATCH, fetchDetect, pickCandidates } from "../_shared/detect.ts";
 import { examineTrackB } from "../_shared/trackb.ts";
@@ -25,7 +25,7 @@ const REVERT_CALLS = 40;       // GitHub REST requests the revert check may use 
 const REVERT_MIN_LEFT = 1000;  // leave the rest of the hour's REST budget to participants' checks
 // six hours past the merge deadline: a full pass over every participant can take more than an hour once there are
 // thousands, and last-minute merges must still be found (hand submissions close at the deadline)
-const DETECT_UNTIL = WINDOW.mergeBy + 6 * 3600e3;
+const DETECT_UNTIL = EVENT.mergeBy + 6 * 3600e3;
 const istNow = () => new Date(Date.now() + 5.5 * 3600e3);       // fields read with getUTC* give IST
 const istDay = (t: number) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
 
@@ -43,6 +43,16 @@ Deno.serve(handler(async (req) => {
   const { data: state } = await db.from("sweep_state").select("*").eq("id", 1).single();
   const now = Date.now();
   const hourly = new Date().getUTCMinutes() < 10;
+  if (dryRun()) out.dryRun = true;
+
+  // 0. from 1 Feb: remove anything left from a January dry run (contributions opened before 1 Feb can't be real ones)
+  if (now >= EVENT.opens) {
+    await attempt("clearDryRun", async () => {
+      const { data, error } = await db.rpc("clear_dry_run");
+      if (error) throw error;
+      if (data) out.dryRunCleared = data;
+    });
+  }
 
   // 1. free expired claims
   await attempt("claims", async () => {
@@ -106,7 +116,7 @@ Deno.serve(handler(async (req) => {
         // GITLAB_TOKEN, if set, is used for a higher limit
         {
           for (const p of people.filter((x) => x.gitlab_id)) {
-            const mrs = await gl(`/merge_requests?scope=all&state=merged&author_id=${p.gitlab_id}&created_after=2027-01-31T18:30:00Z&created_before=2027-02-28T18:29:59Z&per_page=100`).catch(() => null);
+            const mrs = await gl(`/merge_requests?scope=all&state=merged&author_id=${p.gitlab_id}&created_after=${new Date(WINDOW.opens).toISOString()}&created_before=${new Date(WINDOW.openBy).toISOString()}&per_page=100`).catch(() => null);
             for (const mr of mrs ?? []) {
               const path = mr.web_url.replace("https://gitlab.com/", "").split("/-/")[0].toLowerCase();
               if (!openedOk(mr.created_at) || !mergedOk(mr.merged_at) || !glOwners.has(path.split("/")[0]) || (known ?? []).some((k) => k.url === mr.web_url)) continue;

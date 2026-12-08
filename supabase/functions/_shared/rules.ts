@@ -1,11 +1,29 @@
 // The rulebook in code. Keep in step with points_b() in the database (latest in migration 20261208000600_star_tiers.sql).
 
 // IST dates. A contribution counts if it is opened 1–28 Feb and merged by 3 Mar (3-day grace period).
-export const WINDOW = {
+export const EVENT = {
   opens: Date.parse("2027-02-01T00:00:00+05:30"),
   openBy: Date.parse("2027-02-28T23:59:59+05:30"),     // the PR must be opened by now
   mergeBy: Date.parse("2027-03-03T23:59:59+05:30"),    // and merged by now; hand submissions and disputes close too
   final: Date.parse("2027-03-04T00:00:00+05:30"),      // results day (closing ceremony): only verified participants ranked
+};
+
+// Dry run: with the server setting DRY_RUN_FROM (an ISO time before 1 Feb, e.g. 2027-01-16T00:00:00+05:30), PRs opened and
+// merged from then until 31 Jan count, so detection, scoring, review and publishing can all be tested in January.
+// It can never touch the real event: it only applies before 1 Feb, and switches itself off at 1 Feb 00:00 IST
+// (the first sweep after that deletes the dry-run contributions; see clear_dry_run() in the database).
+const dryFrom = () => {
+  const v = Date.parse(Deno.env.get("DRY_RUN_FROM") ?? "");
+  return Number.isFinite(v) && v < EVENT.opens ? v : null;
+};
+export const dryRun = () => Date.now() < EVENT.opens && dryFrom() !== null;
+
+// the window in force right now: the event's, or the dry run's before 1 Feb
+export const WINDOW = {
+  get opens() { return dryRun() ? dryFrom()! : EVENT.opens; },
+  get openBy() { return dryRun() ? EVENT.opens - 1000 : EVENT.openBy; },
+  get mergeBy() { return dryRun() ? EVENT.opens - 1000 : EVENT.mergeBy; },
+  final: EVENT.final,
 };
 export const RESULTS_DAY_END = Date.parse("2027-03-04T23:59:59+05:30");
 const at = (iso?: string | null) => (iso ? Date.parse(iso) : NaN);

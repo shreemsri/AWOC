@@ -6,7 +6,7 @@ import { HttpError, sha256 } from "./util.ts";
 import { gh, ghGraphql } from "./github.ts";
 import { diffLines, gl } from "./gitlab.ts";
 import { categorise, CATEGORIES, difficultyOf, DIFFICULTY, explain, type FileChange, meaningfulLines, mergedOk, openedOk,
-  orgLevel, pointsB, sizeBonus, spamLabelled, STARS_LABEL, WINDOW } from "./rules.ts";
+  orgLevel, pointsB, sizeBonus, spamLabelled, STARS_LABEL, EVENT } from "./rules.ts";
 
 export type Check = { id: string; label: string; ok: boolean | null; detail: string };
 export type Participant = { user_id: string; github_id: number; gitlab_id: number | null; unstop_id: string | null; unstop_claimed: string | null };
@@ -150,10 +150,10 @@ async function linkedIssuesGitHub(owner: string, repo: string, number: number): 
 
 
 // A repo's star count is recorded the first time one of its PRs is checked during the event (from 1 Feb), and that
-// number is used for all its later PRs, so a repo can't move up a tier halfway through. Before 1 Feb (the dry run) the
-// live count is used and nothing is recorded.
+// number is used for all its later PRs, so a repo can't move up a tier halfway through. Before 1 Feb (including a dry
+// run) the live count is used and nothing is recorded.
 export async function eventStars(db: SupabaseClient, provider: "github" | "gitlab", repo: string, live: number) {
-  if (Date.now() < WINDOW.opens) return { stars: live, since: null as string | null };
+  if (Date.now() < EVENT.opens) return { stars: live, since: null as string | null };
   const { error: e1 } = await db.from("repo_stars").upsert({ provider, repo, stars: live }, { onConflict: "provider,repo", ignoreDuplicates: true });
   if (e1) throw new Error(`Couldn't record the repo's stars: ${e1.message}`);
   const { data, error: e2 } = await db.from("repo_stars").select("stars,recorded_at").eq("provider", provider).eq("repo", repo).maybeSingle();

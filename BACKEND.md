@@ -47,7 +47,17 @@ The tracking system: GitHub sign-in, Unstop linking, automatic detection and sco
 
 8. **Sponsor track issues (only if one is announced).** Label every sponsor-track issue `easy` or `hard`. The bot ignores `/assign` on unlabelled issues.
 
-9. **Dry run (16–24 Jan).** Use club members on throwaway repos, and test every path: sign-in, Unstop matching (GitHub username, then email, then a typed ID), a submission and its automatic score, a flagged contribution and its review (including a corrected type or difficulty), a hand-applied change, a Monday/Thursday publish, a dispute and a reopen.
+9. **Dry run (16–24 Jan).** The real rules only accept PRs opened in February to GSoC orgs, so the dry run has its own switch:
+   ```
+   supabase secrets set DRY_RUN_FROM=2027-01-16T00:00:00+05:30
+   ```
+   and, so the club's test repos count as an eligible org, run once in the SQL editor:
+   ```
+   insert into orgs (slug, name, years, github_owners) values ('awoc-dry-run', 'AWoC dry run', '{2027}', '{acm-abes}');
+   ```
+   Testers sign in at `/login?early`, link Unstop (add test rows to an Unstop CSV import), and open and merge PRs on throwaway acm-abes repos. Test every path: Unstop matching (GitHub username, then email, then a typed ID), automatic detection and score, a flagged contribution and its review (with a corrected type, difficulty or tier), a hand-applied change, the Monday 18 Jan and Thursday 21 Jan 20:00 publishes, a dispute and a reopen.
+   The public leaderboard and #leaderboard show the dry-run standings during the dry run.
+   **Nothing to undo:** the dry run switches itself off at 1 Feb 00:00 IST, and the first sweep after that deletes every contribution opened before 1 Feb (with its decisions, disputes and the leaderboard) and the test org. Participants and their Unstop links stay. You can remove the setting afterwards with `supabase secrets unset DRY_RUN_FROM`.
 
 ## Automation and stability (all free)
 

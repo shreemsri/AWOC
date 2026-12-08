@@ -32,7 +32,7 @@ The website and contribution tracker for **ABES Winter of Code (AWoC) 2027**, a 
 | --- | --- |
 | 12 Dec 2026 | Launch. The Unstop listing opens. |
 | 12 Dec 2026 – 31 Jan 2027 | Registration on Unstop. |
-| 16 – 24 Jan 2027 | Dry run of the tracker with club members. |
+| 16 – 24 Jan 2027 | Dry run of the tracker with club members (`DRY_RUN_FROM`, see BACKEND.md step 9; it cleans itself up on 1 Feb). |
 | 25 – 31 Jan 2027 | Onboarding. Sign-in with GitHub opens on this site. |
 | 1 – 28 Feb 2027 | Coding period. A PR counts only if it is **opened** in this window. |
 | 15 – 16 Feb 2027 | Mini hackathon. |
@@ -201,6 +201,8 @@ Migrations, in order:
 | `20261208000500_gsoc_auto_scoring.sql` | GSoC-only automatic scoring, typo cap, Mon/Thu publishing, Unstop GitHub matching |
 | `20261208000600_star_tiers.sql` | Star tiers ×1.0 / ×1.1 / ×1.2, `repo_stars`, reviewer tier override |
 | `20261209000000_audit_fixes.sql` | Server access to `repo_stars`; reopened contributions wait for a reviewer; typed Unstop IDs checked against the registration's GitHub username |
+| `20261209000100_health_privacy.sql` | `health()` shows details only to staff |
+| `20261209000200_dry_run.sql` | `clear_dry_run()`: from 1 Feb, removes everything left from the January dry run |
 
 ### Edge functions (`supabase/functions/`, Deno)
 
