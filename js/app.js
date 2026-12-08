@@ -3,7 +3,7 @@
    Talks to Supabase from the browser; the anon key is public by design,
    and row-level security decides what each visitor can read.
    ------------------------------------------------------------------ */
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 
 export const C = window.AWOC;
 export const configured = !!(C.supabaseUrl && C.supabaseAnonKey);
