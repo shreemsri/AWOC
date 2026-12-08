@@ -1,5 +1,6 @@
 // Called by the dashboard after every sign-in or account link.
-// Saves the participant (by numeric GitHub id), links Unstop by verified email or a typed Unstop ID,
+// Saves the participant (by numeric GitHub id), links Unstop by the GitHub username on the Unstop form, then by
+// verified email, or a typed Unstop ID,
 // picks up linked GitLab/Discord identities and gives Discord roles.
 import { admin, caller, handler, HttpError, json } from "../_shared/util.ts";
 import { gh } from "../_shared/github.ts";
@@ -39,6 +40,7 @@ Deno.serve(handler(async (req) => {
     gitlab_id: gitlab ? Number((gitlab.identity_data as any)?.provider_id ?? gitlab.id) : null,
     gitlab_login: gitlab ? ((gitlab.identity_data as any)?.user_name ?? (gitlab.identity_data as any)?.preferred_username ?? null) : null,
     discord_id: discord ? String((discord.identity_data as any)?.provider_id ?? discord.id) : null,
+    ...(before?.tracks?.length ? {} : { tracks: ["B"] }),   // everyone takes part in the GSoC track
     updated_at: new Date().toISOString(),
   };
   const up = await db.from("participants").upsert(row).select().single();
@@ -63,9 +65,14 @@ Deno.serve(handler(async (req) => {
         if (!saved.error) p = saved.data;
         message = "Saved. You can take part now and appear on the leaderboard as unverified until the organisers' next Unstop import confirms your ID (about once a week).";
       } else candidates = [reg.unstop_id];
-    } else if (p.emails.length) {
-      const { data: regs } = await db.from("unstop_registrations").select("unstop_id").in("email", p.emails);
-      candidates = (regs ?? []).map((r) => r.unstop_id);
+    } else {
+      // the GitHub username typed on Unstop, if exactly one registration has it; then verified emails
+      const { data: byGh } = await db.from("unstop_registrations").select("unstop_id").eq("github", String(p.github_login).toLowerCase()).limit(2);
+      if (byGh?.length === 1) candidates.push(byGh[0].unstop_id);
+      if (p.emails.length) {
+        const { data: regs } = await db.from("unstop_registrations").select("unstop_id").in("email", p.emails);
+        for (const r of regs ?? []) if (!candidates.includes(r.unstop_id)) candidates.push(r.unstop_id);
+      }
     }
     for (const id of candidates) {
       const { data: holder } = await db.from("participants").select("user_id").eq("unstop_id", id).maybeSingle();
@@ -76,7 +83,7 @@ Deno.serve(handler(async (req) => {
         const { data: open } = await db.from("link_conflicts").select("id").eq("user_id", user.id).eq("unstop_id", id).is("resolved_at", null).maybeSingle();
         if (!open) {
           await db.from("link_conflicts").insert({ user_id: user.id, unstop_id: id, held_by: holder.user_id,
-            reason: typed ? "Typed an Unstop ID already linked to another GitHub account" : "Verified email matches a registration already linked to another GitHub account" });
+            reason: typed ? "Typed an Unstop ID already linked to another GitHub account" : "GitHub username or verified email matches a registration already linked to another GitHub account" });
         }
         message = "That Unstop registration is already linked to another GitHub account, so we've sent it to the organisers to check.";
       }

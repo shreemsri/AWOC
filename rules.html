@@ -34,21 +34,21 @@
   <p class="lede">By registering for ABES Winter of Code 2027 (AWoC), you agree to these rules. All dates and times are in IST.</p>
   <ol class="toc">
     <li><a href="#who">Who can take part</a></li><li><a href="#accounts">Your accounts</a></li><li><a href="#dates">Key dates</a></li>
-    <li><a href="#tracks">Tracks</a></li><li><a href="#counts">What counts</a></li><li><a href="#claiming">Track A: claiming issues</a></li>
-    <li><a href="#scoring">Scoring</a></li><li><a href="#verified">How points are verified</a></li><li><a href="#conduct">Conduct</a></li>
+    <li><a href="#tracks">Where to contribute</a></li><li><a href="#counts">What counts</a></li>
+    <li><a href="#scoring">Scoring</a></li><li><a href="#verified">How points are checked</a></li><li><a href="#conduct">Conduct</a></li>
     <li><a href="#disputes">Disputes</a></li><li><a href="#results">Results and recognition</a></li><li><a href="#changes">Changes to these rules</a></li>
   </ol>
 
   <h2 id="who">1. Who can take part</h2>
   <ol>
     <li>AWoC is open to college students.</li>
-    <li>Register on <a class="js-register" href="#">Unstop</a> between 12 Dec 2026 and 31 Jan 2027. A one-time registration fee applies, as shown on the Unstop listing.</li>
+    <li>Register on <a class="js-register" href="#">Unstop</a> between 12 Dec 2026 and 31 Jan 2027, giving your GitHub username. A one-time registration fee applies, as shown on the Unstop listing.</li>
     <li>One person, one registration, one GitHub account. Duplicate or shared accounts are disqualified.</li>
   </ol>
 
   <h2 id="accounts">2. Your accounts</h2>
   <ol>
-    <li><a href="/login">Sign in</a> to the AWoC website with GitHub and link your Unstop registration: it links itself when your emails match, or you can enter your Unstop registration ID.</li>
+    <li><a href="/login">Sign in</a> to the AWoC website with GitHub. Your Unstop registration links itself by the GitHub username you gave Unstop, or else by a matching verified email. If neither matches, enter your Unstop registration ID on your dashboard.</li>
     <li>An entered ID shows as <b>unverified</b> on the leaderboard until the organisers’ next Unstop import confirms it. Only verified participants are ranked in the final results and receive certificates and prizes.</li>
     <li>To score merge requests on GitLab-hosted organisations, also link your GitLab account.</li>
     <li>Points are tied to your account ID, so changing your GitHub username mid-event is fine.</li>
@@ -60,89 +60,103 @@
     <tbody>
       <tr><td>Registration</td><td>12 Dec 2026 – 31 Jan 2027</td></tr>
       <tr><td>Onboarding: Git and GitHub workshop, Discord, rules</td><td>25–31 Jan 2027</td></tr>
-      <tr><td>Coding period</td><td>1–28 Feb 2027</td></tr>
+      <tr><td>Coding period: open your PRs</td><td>1–28 Feb 2027</td></tr>
       <tr><td>Mini hackathon (3-hour online showcase)</td><td>15–16 Feb 2027</td></tr>
-      <tr><td>Leaderboard freeze and final review</td><td>1–7 Mar 2027</td></tr>
-      <tr><td>Results, certificates and prizes</td><td>around 14 Mar 2027</td></tr>
+      <tr><td>Grace period: February PRs may still merge; disputes close</td><td>1–3 Mar 2027, until 23:59</td></tr>
+      <tr><td>Closing ceremony: results, certificates and prizes</td><td>4 Mar 2027</td></tr>
     </tbody>
   </table></div>
 
-  <h2 id="tracks">4. Tracks</h2>
+  <h2 id="tracks">4. Where to contribute</h2>
   <ol>
-    <li><b>Track A, Sponsor &amp; Campus:</b> issues on repos run by AWoC’s sponsors and the coding club.</li>
-    <li><b>Track B, GSoC:</b> contributions to any organisation on Google’s official Summer of Code organisation lists for 2024, 2025 or 2026, hosted on GitHub or GitLab. The <a href="/orgs">list of eligible organisations</a> published on the AWoC website before 1 Feb is final.</li>
-    <li>You may score in both tracks. Each track has its own leaderboard, and points never combine across them.</li>
+    <li>Contribute to any organisation on Google’s official Summer of Code organisation lists for 2024, 2025 or 2026, hosted on GitHub or GitLab. The <a href="/orgs">list of eligible organisations</a> published on the AWoC website before 1 Feb is final.</li>
+    <li>If a sponsor joins, it may run a special track with its own rules and leaderboard. Any sponsor track is announced on the website and Discord before it opens, and never changes GSoC points.</li>
   </ol>
 
   <h2 id="counts">5. What counts</h2>
   <ol>
-    <li>A contribution counts only if it is <b>opened and merged between 1 Feb 2027 00:00 and 28 Feb 2027 23:59</b>.</li>
+    <li>A contribution counts only if it is <b>opened between 1 Feb 2027 00:00 and 28 Feb 2027 23:59</b>, and <b>merged by 3 Mar 2027 23:59</b>.</li>
     <li>It must be your own work, authored from your linked account.</li>
     <li>Contributions to your own repositories or forks don’t count.</li>
-    <li>A closed PR scores 0. If the maintainer applied your change by hand instead of merging it, submit it with proof, such as a link to the commit, and a mentor may count it.</li>
-    <li>If the project reverts your merged change before results are final (7 Mar 2027), it scores 0. If the revert had nothing to do with your work, for example it was re-landed, raise a dispute.</li>
-    <li>There is no limit on how many contributions you make.</li>
-    <li>Follow each project’s own contributing guidelines and code of conduct.</li>
+    <li>A closed PR scores 0. If the maintainer applied your change by hand instead of merging it, submit it with proof, such as a link to the commit, by 3 Mar 2027, and a reviewer may count it.</li>
+    <li>If the project reverts your merged change before results are final (4 Mar 2027), it scores 0. If the revert had nothing to do with your work, for example it was re-landed, raise a dispute.</li>
+    <li>There is no limit on how many contributions you make, but only your first 3 typo or minor-docs contributions count.</li>
+    <li>Follow each project’s own contributing guidelines, code of conduct and AI policy.</li>
   </ol>
 
-  <h2 id="claiming">6. Track A: claiming issues</h2>
-  <ol>
-    <li>Comment <code>/assign</code> on an open issue to claim it. The bot assigns it to you for 48 hours.</li>
-    <li>If you haven’t opened a PR in 48 hours, the issue is freed for others.</li>
-    <li>Your PR must link its issue, for example “Closes #12”. PRs without a linked issue score 0.</li>
-  </ol>
-
-  <h2 id="scoring">7. Scoring</h2>
-  <p><b>Track A</b> is scored by the issue’s label: Easy = 4 points, Hard = 8 points.</p>
-  <p><b>Track B</b> is scored by the organisation’s size (GitHub or GitLab stars on the repo, recorded when your PR is checked) and the PR level a mentor assigns:</p>
-  <div class="scroll"><table class="matrix">
-    <thead><tr><th scope="col">Org size</th><th scope="col">PR L1 · Minor</th><th scope="col">PR L2 · Standard</th><th scope="col">PR L3 · Substantial</th></tr></thead>
+  <h2 id="scoring">6. Scoring</h2>
+  <p>Every merged contribution is scored automatically:</p>
+  <p class="formula"><b>points = (type + size) × difficulty × repo stars</b>, rounded to the nearest whole number (halves round up).</p>
+  <div class="scroll"><table class="table">
+    <thead><tr><th scope="col">Type, from the files changed, the labels and the title</th><th scope="col" class="num">Points</th></tr></thead>
     <tbody>
-      <tr><th scope="row">L1 · under 2,000 ★</th><td>5</td><td>10</td><td>18</td></tr>
-      <tr><th scope="row">L2 · 2,000–15,000 ★</th><td>8</td><td>15</td><td>25</td></tr>
-      <tr><th scope="row">L3 · 15,000+ ★</th><td>12</td><td>22</td><td>35</td></tr>
+      <tr><td>Typo or minor docs: documentation files only, under 10 lines (only your first 3 count)</td><td class="num">2</td></tr>
+      <tr><td>Substantial docs: documentation files only, 10 lines or more</td><td class="num">5</td></tr>
+      <tr><td>Tests or CI: test files and CI workflows only</td><td class="num">6</td></tr>
+      <tr><td>Bug fix: labelled bug or fix, a title starting “fix”, or anything not matched above or below</td><td class="num">10</td></tr>
+      <tr><td>Feature: labelled feature or enhancement, or a title starting “feat”</td><td class="num">15</td></tr>
+      <tr><td>Performance, security or large refactor: labelled performance, security or refactor</td><td class="num">18</td></tr>
+      <tr><td>Only lockfiles, generated or vendored files</td><td class="num">0</td></tr>
     </tbody>
   </table></div>
-  <ul style="margin-top:16px">
-    <li><b>PR L1, Minor:</b> documentation, typos, configuration; under 10 lines of logic.</li>
-    <li><b>PR L2, Standard:</b> a real bug fix or small feature, roughly under 100 lines.</li>
-    <li><b>PR L3, Substantial:</b> multi-file, non-trivial, 100+ lines.</li>
-  </ul>
-  <p>A contribution a mentor marks as bad faith (duplicate, plagiarised or low-effort) scores −5.</p>
+  <div class="scroll"><table class="table" style="margin-top:16px">
+    <thead><tr><th scope="col">Size: lines added and removed, leaving out lockfiles, generated, vendored, minified and binary files</th><th scope="col" class="num">Bonus</th></tr></thead>
+    <tbody>
+      <tr><td>Under 10</td><td class="num">+0</td></tr><tr><td>10–49</td><td class="num">+2</td></tr>
+      <tr><td>50–200</td><td class="num">+4</td></tr><tr><td>Over 200</td><td class="num">+6</td></tr>
+    </tbody>
+  </table></div>
+  <div class="scroll"><table class="table" style="margin-top:16px">
+    <thead><tr><th scope="col">Difficulty, from the labels of the issue your PR closes</th><th scope="col" class="num">Multiplier</th></tr></thead>
+    <tbody>
+      <tr><td>Good first issue, beginner or easy</td><td class="num">×1.0</td></tr>
+      <tr><td>No linked issue, no label, or help wanted</td><td class="num">×1.2</td></tr>
+      <tr><td>Hard, complex or high priority</td><td class="num">×1.5</td></tr>
+    </tbody>
+  </table></div>
+  <div class="scroll"><table class="table" style="margin-top:16px">
+    <thead><tr><th scope="col">Repo stars on GitHub or GitLab, recorded when your PR is checked</th><th scope="col" class="num">Multiplier</th></tr></thead>
+    <tbody>
+      <tr><td>Under 2,000</td><td class="num">×1.0</td></tr><tr><td>2,000–14,999</td><td class="num">×1.25</td></tr><tr><td>15,000 or more</td><td class="num">×1.5</td></tr>
+    </tbody>
+  </table></div>
+  <p style="margin-top:16px">Examples: a 2-line typo fix for a good first issue in a small repo scores (2 + 0) × 1.0 × 1.0 = <b>2</b>. An 80-line bug fix with no issue label in a 5,000-star repo scores (10 + 4) × 1.2 × 1.25 = <b>21</b>. A 350-line feature for a hard issue in a 20,000-star repo scores (15 + 6) × 1.5 × 1.5 = 47.25 → <b>47</b>.</p>
+  <p>A contribution a reviewer marks as bad faith (spam, duplicate, plagiarised or low-effort) scores −5.</p>
 
-  <h2 id="verified">8. How points are verified</h2>
+  <h2 id="verified">7. How points are checked</h2>
   <ol>
-    <li>Merged contributions are found automatically: Track A from the club’s repos, and Track B from eligible GSoC orgs on GitHub, and on gitlab.com once you link GitLab. You can also add one by hand on your <a href="/dashboard">dashboard</a>, which is required for a change the maintainer applied by hand.</li>
-    <li>Every contribution is checked automatically against these rules. One that passes every check with no warning signs is approved at its suggested level 24 hours after merging. A mentor reviews anything flagged, every Track B L3 contribution (which needs two mentors), every hand-applied change, and a random sample of the rest.</li>
+    <li>Merged contributions to eligible GSoC orgs are found automatically on GitHub, and on gitlab.com once you link GitLab. You can also add one by hand on your <a href="/dashboard">dashboard</a>, which is required for a change the maintainer applied by hand.</li>
+    <li>Every contribution is checked against these rules and scored automatically. A contribution with no warning signs counts 24 hours after it merges (on 4 Mar, straight away).</li>
+    <li>Warning signs send it to a reviewer instead: you merged it yourself, it was applied by hand, the repo is a fork, the maintainers labelled it spam or invalid, many PRs to one repo in a day, a diff matching another participant’s, or a possible revert. Reviewers can see every contribution and score, and can correct the type or difficulty.</li>
     <li>Mentors and organisers never review, reopen or settle disputes about their own contributions or accounts.</li>
-    <li>Every decision, automatic or by a mentor, is logged and can be disputed. The leaderboard updates every night at 23:00 IST, and your dashboard shows where each contribution stands.</li>
+    <li>Every decision, automatic or by a reviewer, is logged and can be disputed. The leaderboard is published on session days, every <b>Monday and Thursday at 20:00 IST</b>, with everything decided by 12:00 that day; your dashboard shows each contribution’s score as soon as it’s found.</li>
   </ol>
 
-  <h2 id="conduct">9. Conduct</h2>
+  <h2 id="conduct">8. Conduct</h2>
   <ol>
     <li>Be respectful to maintainers, mentors and other participants, on GitHub, GitLab and Discord.</li>
     <li>No plagiarism: don’t copy another participant’s work or submit someone else’s PR.</li>
-    <li>No spam: don’t open low-effort PRs, mass-produced changes or AI-generated changes you don’t understand.</li>
+    <li>No spam: don’t open low-effort PRs, mass-produced changes or AI-generated changes you don’t understand. You must be able to explain every line you submit.</li>
     <li>Don’t pressure maintainers to merge or review.</li>
     <li>Breaking these rules can lead to bad-faith penalties or disqualification, at the organisers’ decision.</li>
   </ol>
 
-  <h2 id="disputes">10. Disputes</h2>
+  <h2 id="disputes">9. Disputes</h2>
   <ol>
-    <li>The leaderboard freezes on 1 Mar 2027.</li>
-    <li>Raise any dispute through the dispute form on your <a href="/dashboard">dashboard</a> by 7 Mar 2027, with links as evidence. You can have up to 5 open disputes at a time; once one is answered, you can raise another.</li>
-    <li>Mentors review disputes using the logged decision on each contribution. The organising team’s decision is final.</li>
+    <li>Raise any dispute through the dispute form on your <a href="/dashboard">dashboard</a> by <b>3 Mar 2027 23:59</b>, with links as evidence. Your dashboard shows every score as soon as it’s found, so check it as you go. You can have up to 5 open disputes at a time; once one is answered, you can raise another.</li>
+    <li>Reviewers check disputes against the logged decision on each contribution. The organising team’s decision is final.</li>
   </ol>
 
-  <h2 id="results">11. Results and recognition</h2>
+  <h2 id="results">10. Results and recognition</h2>
   <ol>
-    <li>Results are announced around 14 Mar 2027.</li>
+    <li>Final results are announced at the closing ceremony on 4 Mar 2027.</li>
+    <li>When scores are equal, participants share the rank.</li>
     <li>Participants with at least one approved contribution receive a certificate.</li>
-    <li>Prizes go to the top of each track’s leaderboard; details are announced before the coding period.</li>
+    <li>Prizes go to the top of the leaderboard; details are announced before the coding period.</li>
     <li>The mini hackathon is a showcase, not a separate competition.</li>
   </ol>
 
-  <h2 id="changes">12. Changes to these rules</h2>
+  <h2 id="changes">11. Changes to these rules</h2>
   <p>The organisers may update these rules to fix problems or close loopholes. Changes are announced in #announcements on <a class="js-discord" href="#">Discord</a> and on the website, and never take points away retroactively except for bad faith.</p>
 </main>
 <p class="app-foot">ABES Winter of Code 2027 · <a href="/rules">Rulebook</a> · <a href="/rules#conduct">Code of Conduct</a> · <a href="/">Home</a></p>

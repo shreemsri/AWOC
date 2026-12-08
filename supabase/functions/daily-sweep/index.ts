@@ -1,16 +1,18 @@
 // The sweep. pg_cron calls it every 10 minutes (migration 20261208000100_schedule.sql). Each run:
-//  1. frees /assign claims that passed 48 hours without a PR                      (every run)
-//  2. finds participants' merged Track B PRs automatically and records them        (every run, during the coding period)
-//     25 participants per GitHub request, up to 16 requests a run: about 2,400 participants an hour
-//  3. catches merged Track A PRs the webhook missed, refreshes flags, auto-approves (once an hour)
-//  4. publishes the leaderboard and posts it to Discord                            (once a night, 23:00 IST)
-//  5. checks merged GitHub contributions for reverts, oldest-checked first        (every run, with the time left,
-//     up to 40 GitHub requests a run, usually one per contribution, until disputes close)
+//  1. frees /assign claims that passed 48 hours without a PR (sponsor tracks only)   (every run)
+//  2. finds participants' merged PRs to GSoC orgs automatically and scores them    (every run, 1 Feb until an hour after
+//     25 participants per GitHub request, up to 16 requests a run                     the 3 Mar merge deadline)
+//  3. refreshes warning flags and approves clean contributions 24 hours after merging (every run; on results day,
+//     sponsor-track PRs the webhook missed are caught once an hour                    without the 24 hours)
+//  4. publishes the leaderboard and posts it to Discord                               (Mon and Thu from 20:00 IST,
+//     counting decisions made by 12:00 IST that day                                    1 Feb – 4 Mar)
+//  5. checks merged GitHub contributions for reverts, oldest-checked first           (every run, with the time left,
+//     up to 40 GitHub requests a run, usually one per contribution, until results day ends)
 // Every run stops starting new work after BUDGET_MS, well inside Supabase's 150-second limit.
 import { admin, handler, HttpError, json } from "../_shared/util.ts";
 import { gh, ghApp, ghGraphql, ghRest } from "../_shared/github.ts";
 import { gl } from "../_shared/gitlab.ts";
-import { inWindow, WINDOW } from "../_shared/rules.ts";
+import { mergedOk, openedOk, RESULTS_DAY_END, WINDOW } from "../_shared/rules.ts";
 import { recordTrackA } from "../_shared/tracka.ts";
 import { DETECT_BATCH, fetchDetect, pickCandidates } from "../_shared/detect.ts";
 import { examineTrackB } from "../_shared/trackb.ts";
@@ -21,7 +23,7 @@ const BUDGET_MS = 100_000;
 const MAX_BATCHES = 16;
 const REVERT_CALLS = 40;       // GitHub REST requests the revert check may use per run (~240 an hour of 5,000)
 const REVERT_MIN_LEFT = 1000;  // leave the rest of the hour's REST budget to participants' checks
-const DISPUTES_CLOSE = Date.parse("2027-03-07T23:59:59+05:30");
+const DETECT_UNTIL = WINDOW.mergeBy + 3600e3;   // an hour past the merge deadline, to catch last-minute merges
 const istNow = () => new Date(Date.now() + 5.5 * 3600e3);       // fields read with getUTC* give IST
 const istDay = (t: number) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
 
@@ -57,10 +59,10 @@ Deno.serve(handler(async (req) => {
     }
   });
 
-  // 2. automatic Track B detection, until the freeze
+  // 2. automatic detection of PRs to GSoC orgs, until an hour past the merge deadline
   let cursor: string | null = state?.cursor_user ?? null;
   let remaining: number | null = state?.gh_remaining ?? null;
-  if (now >= WINDOW.opens && now < WINDOW.freeze) {
+  if (now >= WINDOW.opens && now < DETECT_UNTIL) {
     await attempt("detect", async () => {
       const [{ data: orgRows }, { data: repos }] = await Promise.all([
         db.from("orgs").select("github_owners,gitlab_owners"), db.from("tracked_repos").select("full_name")]);
@@ -104,7 +106,7 @@ Deno.serve(handler(async (req) => {
             const mrs = await gl(`/merge_requests?scope=all&state=merged&author_id=${p.gitlab_id}&created_after=2027-01-31T18:30:00Z&created_before=2027-02-28T18:29:59Z&per_page=100`).catch(() => null);
             for (const mr of mrs ?? []) {
               const path = mr.web_url.replace("https://gitlab.com/", "").split("/-/")[0].toLowerCase();
-              if (!inWindow(mr.merged_at) || !glOwners.has(path.split("/")[0]) || (known ?? []).some((k) => k.url === mr.web_url)) continue;
+              if (!openedOk(mr.created_at) || !mergedOk(mr.merged_at) || !glOwners.has(path.split("/")[0]) || (known ?? []).some((k) => k.url === mr.web_url)) continue;
               const r = await examineTrackB(db, p, mr.web_url, { source: "sweep" }).catch(() => null);
               if (r?.ok) (out.detected as number)++;
             }
@@ -117,9 +119,9 @@ Deno.serve(handler(async (req) => {
     });
   }
 
-  // 3. hourly, from the coding period until disputes close
-  if (hourly && now >= WINDOW.opens && now <= DISPUTES_CLOSE) {
-    if (hasApp && now < WINDOW.freeze + 86400e3) {
+  // 3. sponsor-track PRs the webhook missed (hourly), then flags and automatic approval (every run)
+  if (now >= WINDOW.opens && now <= RESULTS_DAY_END) {
+    if (hourly && hasApp && now < DETECT_UNTIL) {
       await attempt("trackA", async () => {
         const app = ghApp();
         const { data: repos } = await db.from("tracked_repos").select("*").eq("active", true);
@@ -130,7 +132,7 @@ Deno.serve(handler(async (req) => {
           for (let page = 1; page <= 5; page++) {
             const { data: prs } = await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, state: "closed", sort: "updated", direction: "desc", per_page: 100, page });
             for (const pr of prs as any[]) {
-              if (pr.merged_at && inWindow(pr.created_at) && inWindow(pr.merged_at)) {
+              if (pr.merged_at && openedOk(pr.created_at) && mergedOk(pr.merged_at)) {
                 const { data: full } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo: name, pull_number: pr.number });
                 if ((await recordTrackA(db, octokit, full, "sweep")) === "recorded") (out.trackA as number)++;
               }
@@ -147,16 +149,18 @@ Deno.serve(handler(async (req) => {
     });
   }
 
-  // 4. nightly publish at 23:00 IST, once a day, from the start of coding until disputes close
+  // 4. publish on session days, Monday and Thursday, from 20:00 IST; decisions made after 12:00 IST wait for the next one
   const ist = istNow();
-  if (now >= WINDOW.opens && now <= DISPUTES_CLOSE + 3600e3 && ist.getUTCHours() >= 23
-      && (!state?.last_publish || istDay(Date.parse(state.last_publish)) !== istDay(now))) {
-    await attempt("publish", async () => { out.published = await publishAndAnnounce(db, null); });
+  const due = Date.parse(`${istDay(now)}T20:00:00+05:30`);   // a by-hand publish earlier that day doesn't replace this one
+  if (now >= WINDOW.opens && now <= RESULTS_DAY_END && [1, 4].includes(ist.getUTCDay()) && now >= due
+      && (!state?.last_publish || Date.parse(state.last_publish) < due)) {
+    const noon = new Date(`${istDay(now)}T12:00:00+05:30`).toISOString();
+    await attempt("publish", async () => { out.published = await publishAndAnnounce(db, null, noon); });
   }
 
   // 5. reverts: a merged revert PR (or a revert commit on the base branch) scores the contribution 0;
-  //    a revert commit that may not have landed sends it to a mentor
-  if (now >= WINDOW.opens && now <= DISPUTES_CLOSE) {
+  //    a revert commit that may not have landed sends it to a reviewer
+  if (now >= WINDOW.opens && now <= RESULTS_DAY_END) {
     await attempt("reverts", async () => {
       const { data: items, error } = await db.from("contributions").select("id,url,title,merged_at")
         .eq("provider", "github").eq("hand_applied", false).in("stage", ["awaiting_review", "awaiting_second", "approved"])

@@ -36,10 +36,11 @@ window.AWOC = {
     registrationOpens: "2026-12-12T00:00:00+05:30",
     registrationCloses: "2027-01-31T23:59:59+05:30",
     codingStarts: "2027-02-01T00:00:00+05:30",
-    codingEnds: "2027-02-28T23:59:59+05:30",
+    codingEnds: "2027-02-28T23:59:59+05:30",       // last day to open a PR
     loginOpens: "2027-01-25T00:00:00+05:30",       // sign-in opens with onboarding
-    freeze: "2027-03-01T00:00:00+05:30",           // leaderboard freeze; Track B submissions close
-    disputesClose: "2027-03-07T23:59:59+05:30"
+    mergeBy: "2027-03-03T23:59:59+05:30",          // grace period: PRs opened in Feb may merge until now
+    freeze: "2027-03-04T00:00:00+05:30",           // hand submissions closed; results day (closing ceremony)
+    disputesClose: "2027-03-03T23:59:59+05:30"
   },
 
   // Timeline phases (start/end are inclusive dates, IST)
@@ -53,12 +54,12 @@ window.AWOC = {
     { name: "Onboarding", when: "25 – 31 Jan 2027", start: "2027-01-25", end: "2027-01-31",
       what: "Sign-in with GitHub opens on this site, Discord invites, Git & GitHub workshop, rules published." },
     { name: "Coding period", when: "1 – 28 Feb 2027", start: "2027-02-01", end: "2027-02-28",
-      what: "Claim issues with /assign, open and merge PRs, two mentorship sessions a week, and a leaderboard updated every night." },
+      what: "Open PRs to GSoC orgs, two mentorship sessions a week, and a leaderboard published every Monday and Thursday at 8 PM IST." },
     { name: "Mini hackathon", when: "15 – 16 Feb 2027", start: "2027-02-15", end: "2027-02-16",
       what: "A 3-hour online showcase: pitch and demo what you’ve built." },
-    { name: "Evaluation", when: "1 – 7 Mar 2027", start: "2027-03-01", end: "2027-03-07",
-      what: "Leaderboard freezes on 1 Mar, final mentor review, disputes raised on your dashboard by 7 Mar." },
-    { name: "Closing", when: "~14 Mar 2027", start: "2027-03-14", end: "2027-03-14",
-      what: "Results, certificates and prizes." }
+    { name: "Grace period", when: "1 – 3 Mar 2027", start: "2027-03-01", end: "2027-03-03",
+      what: "PRs opened in February can still be merged until 3 Mar, 23:59 IST. Disputes close at the same time." },
+    { name: "Closing ceremony", when: "4 Mar 2027", start: "2027-03-04", end: "2027-03-04",
+      what: "Final results, certificates and prizes." }
   ]
 };

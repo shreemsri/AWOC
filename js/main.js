@@ -130,6 +130,8 @@
   if (now0 < T('registrationOpens')) status.textContent = 'Registrations open 12 Dec 2026';
   else if (now0 <= T('registrationCloses')) { status.textContent = 'Registrations are open · close 31 Jan 2027'; status.classList.add('live'); }
   else if (now0 <= T('codingEnds')) { status.textContent = 'Coding period is live'; status.classList.add('live'); }
+  else if (now0 <= T('mergeBy')) { status.textContent = 'Grace period · February PRs can merge until 3 Mar'; status.classList.add('live'); }
+  else if (istToday() === '2027-03-04') { status.textContent = 'Closing ceremony today · 4 Mar 2027'; status.classList.add('live'); }
   else status.textContent = 'AWoC 2027 has wrapped. See you next winter.';
 
   // signed in: Sign in links become Dashboard (and Admin for staff); from onboarding the Register button does too
@@ -158,6 +160,7 @@
     let target, label;
     if (n < T('codingStarts')) { target = T('codingStarts'); label = 'Coding starts in'; }
     else if (n <= T('codingEnds')) { target = T('codingEnds'); label = 'Coding period ends in'; }
+    else if (n <= T('mergeBy')) { target = T('mergeBy'); label = 'Grace period for merges ends in'; }
     else { cd.parentElement.hidden = true; return; }
     cdLabel.textContent = label;
     const s = Math.max(0, Math.floor((target - n) / 1000));
@@ -182,17 +185,15 @@
     tl.style.setProperty('--fill', `${clamp((innerHeight * .6 - r.top) / r.height, 0, 1) * 100}%`);
   }, { passive: true });
 
-  /* ---------- points calculator ---------- */
-  const M = [[5, 10, 18], [8, 15, 25], [12, 22, 35]];
-  const stars = $('#stars'), pts = $('#pts'), note = $('#ptsNote'), rows = $$('#matrix tbody tr');
+  /* ---------- points calculator: (type + size) × difficulty × repo stars, same whole-number maths as the backend ---------- */
+  const stars = $('#stars'), lines = $('#cLines'), type = $('#cType'), pts = $('#pts'), note = $('#ptsNote');
   function calc() {
-    const s = Math.max(0, Number(stars.value) || 0);
-    const org = s < 2000 ? 0 : s <= 15000 ? 1 : 2;
-    const lvl = Number(($('input[name="lvl"]:checked') || {}).value || 0);
-    pts.textContent = M[org][lvl];
+    const s = Math.max(0, Number(stars.value) || 0), l = Math.max(0, Number(lines.value) || 0), base = Number(type.value);
+    const bonus = l < 10 ? 0 : l < 50 ? 2 : l <= 200 ? 4 : 6;
+    const d = Number(($('input[name="diff"]:checked') || {}).value || 12), m = s >= 15000 ? 150 : s >= 2000 ? 125 : 100;
+    pts.textContent = Math.round((base + bonus) * d * m / 1000);
     pts.classList.remove('pop'); void pts.offsetWidth; pts.classList.add('pop');
-    note.textContent = `Org L${org + 1} · PR L${lvl + 1}`;
-    rows.forEach((tr, r) => $$('td', tr).forEach((td, c) => td.classList.toggle('hit', r === org && c === lvl)));
+    note.textContent = `(${base} + ${bonus}) ×${d / 10} ×${m / 100}`;
   }
   $('#calc').addEventListener('input', calc);
   $('#calc').addEventListener('submit', e => e.preventDefault());

@@ -1,6 +1,6 @@
 # AWoC 2027 tracking system: setup
 
-The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webhook and `/assign` bot, Track B checks, the sweep, mentor review and the leaderboard. All the code is in this repo. The site works without it: until the placeholders below are filled in, `/login` says sign-in opens on 25 Jan and `/leaderboard` says it goes live in February.
+The tracking system: GitHub sign-in, Unstop linking, automatic detection and scoring of contributions to GSoC orgs, the sweep, review of flagged contributions and the leaderboard. A sponsor track (the dormant Track A machinery: webhook and `/assign` bot) can be switched on if a sponsor joins. All the code is in this repo. The site works without it: until the placeholders below are filled in, `/login` says sign-in opens on 25 Jan and `/leaderboard` says it goes live in February.
 
 **Owner:** Discord/tooling owner. **Deadline:** working end to end for the dry run, 16–24 Jan 2027.
 
@@ -28,7 +28,7 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 
 3. **GitLab and Discord linking.** Create a gitlab.com application (scope `read_user`) and a Discord application (OAuth2), both with the same Supabase callback, and enable both providers. Turn on **Allow manual linking** (Authentication → Settings) so participants can add them to their GitHub account.
 
-4. **GitHub App** for Track A and `/assign`. An owner of acm-abes opens `https://awoc-site.vercel.app/app-setup`, presses the button and then **Create**, sends the one-time code it shows to the tooling owner, and installs the App on the Track A repos. The tooling owner turns the code into the App's keys within the hour (`POST /app-manifests/<code>/conversions`) and stores `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET` with `supabase secrets set`. Only installations by accounts in `GITHUB_ALLOWED_OWNERS` (default `acm-abes`) add tracked repos. They're added to the tracked list automatically. Install it on sponsor repos when a sponsor signs, then mark those as sponsor repos:
+4. **GitHub App** (only needed for a sponsor track and `/assign`; otherwise optional, it just replaces `GITHUB_TOKEN`). An owner of acm-abes opens `https://awoc-site.vercel.app/app-setup`, presses the button and then **Create**, sends the one-time code it shows to the tooling owner, and installs the App on the Track A repos. The tooling owner turns the code into the App's keys within the hour (`POST /app-manifests/<code>/conversions`) and stores `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET` with `supabase secrets set`. Only installations by accounts in `GITHUB_ALLOWED_OWNERS` (default `acm-abes`) add tracked repos. They're added to the tracked list automatically. Install it on sponsor repos when a sponsor signs, then mark those as sponsor repos:
    `update tracked_repos set kind = 'sponsor', sponsor = '<name>' where full_name = 'owner/repo';`
 
 5. **Server settings and functions.**
@@ -38,31 +38,31 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
    supabase functions deploy
    ```
 
-6. **The sweep (done).** `supabase db push` schedules it every 10 minutes (migration `20261208000100_schedule.sql`); it reads its secret from Vault (`awoc_cron_secret`, the same value as `CRON_SECRET`). Each run frees expired `/assign` claims and finds participants' merged Track B PRs automatically (25 participants per GitHub request, 1 point each, measured; about 2,400 an hour). If GitHub times out on a batch, it is split and retried down to one person; anyone who still times out alone is skipped until the next pass, so one heavy account never blocks the rest. Once an hour it catches missed Track A merges, refreshes flags and approves clean contributions; at 23:00 IST it publishes the leaderboard. Every run stops after 100 seconds, inside Supabase's limit.
+6. **The sweep (done).** `supabase db push` schedules it every 10 minutes (migration `20261208000100_schedule.sql`); it reads its secret from Vault (`awoc_cron_secret`, the same value as `CRON_SECRET`). Each run frees expired `/assign` claims and finds and scores participants' merged PRs to GSoC orgs automatically (25 participants per GitHub request, 1 point each, measured; about 2,400 an hour). If GitHub times out on a batch, it is split and retried down to one person; anyone who still times out alone is skipped until the next pass, so one heavy account never blocks the rest. Every run refreshes flags and approves clean contributions; once an hour it catches missed sponsor-track merges; on Mondays and Thursdays from 20:00 IST it publishes the leaderboard (decisions up to 12:00 IST that day); and it checks for reverts with the time left. Every run stops after 100 seconds, inside Supabase's limit.
 
 7. **Staff roles.** Invite each mentor or organiser by GitHub username, before or after they sign in; they get the role on their next sign-in at `/login#admin`:
    `insert into staff_invites (login, role, name) values ('github-username', 'mentor', 'Name');`
    (lower-case username; role `mentor`, `lead` or `organiser`). For someone who has already signed in, `supabase/seed/staff.sql` sets the role straight away.
    Invites are matched on the GitHub account Supabase receives from GitHub at sign-in, never on profile fields a user can edit.
 
-8. **Issues.** Label every Track A issue `easy` or `hard`. The bot ignores `/assign` on unlabelled issues.
+8. **Sponsor track issues (only if one is announced).** Label every sponsor-track issue `easy` or `hard`. The bot ignores `/assign` on unlabelled issues.
 
-9. **Dry run (16–24 Jan).** Use club members on throwaway repos, and test every path: sign-in, Unstop matching, `/assign`, a Track B submission, a hand-applied change, a mentor decision, an L3 second approval, a publish, a dispute and a reopen.
+9. **Dry run (16–24 Jan).** Use club members on throwaway repos, and test every path: sign-in, Unstop matching (GitHub username, then email, then a typed ID), a submission and its automatic score, a flagged contribution and its review (including a corrected type or difficulty), a hand-applied change, a Monday/Thursday publish, a dispute and a reopen.
 
 ## Automation and stability (all free)
 
 | What | How |
 | --- | --- |
-| Track B detection | Every participant's merged February PRs to eligible orgs are found within about an hour and run through the same checks as a manual submission. Manual submission remains for hand-applied changes. |
-| Approval | Clean contributions (merged, no warning flags, not L3, not hand-applied, not in the random 10% spot-check) are approved at their suggested level 24 hours after merging and logged as “Automatic”. Everything else waits for a mentor. |
-| Publishing | Every night at 23:00 IST from 1 Feb to 7 Mar, with a Discord post. The Publish button still works. |
-| Unstop | Participants can type their ID and appear as unverified. Import the Unstop CSV on `/admin` about once a week and once before results; the page previews the rows and lets you pick columns. After 7 Mar only verified participants are ranked. |
+| Detection and scoring | Every participant's merged PRs to eligible GSoC orgs (opened 1–28 Feb, merged by 3 Mar) are found within about an hour and scored automatically: (type + size) × difficulty × repo stars. Type comes from the files changed, the PR's and linked issue's labels and the title; size counts lines without lockfiles, generated, vendored, minified or binary files; difficulty comes from the labels of the issues the PR closes (one GraphQL request); stars are the repo's. `rules.ts` and `points_b()` in the database compute the same numbers (checked over all 567 combinations). Manual submission remains for hand-applied changes. |
+| Approval | Clean contributions (merged, no warning flags, not hand-applied) count automatically 24 hours after merging (from 4 Mar, straight away) and are logged as “Automatic”. Lockfile-only changes are rejected automatically at 0. Flagged and hand-applied ones wait for one reviewer, who can correct the type or difficulty. No random spot-checks and no two-mentor rule. Only a participant's first 3 approved typo/minor-docs contributions count on the leaderboard. Every score is visible to reviewers on `/admin` (Scored tab). |
+| Publishing | On session days, every Monday and Thursday from 20:00 IST, 1 Feb – 4 Mar, counting decisions made by 12:00 IST that day, with a Discord post. The Publish button publishes everything decided so far, at any time (use it before the 4 Mar ceremony). |
+| Unstop | Matched by the GitHub username on the Unstop form first (only when exactly one registration has it), then by verified email, then by an Unstop ID the participant types (shown as unverified until an import confirms it). Import the Unstop CSV on `/admin` about once a week and once before results; pick the GitHub username column in the preview. From 4 Mar only verified participants are ranked. |
 | Health | `/admin` shows when the job last ran, GitHub budget, queue size and the last error. |
 | Alerts, backups, no pausing | `.github/workflows/backup.yml` runs daily: a health check (GitHub emails you if it fails), which also keeps the free project awake, and an encrypted 14-day backup once the `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE` repository secrets are added. |
-| Webhook | Answers GitHub at once and works in the background; the hourly Track A catch-up covers anything missed. |
-| Reverts | Until 7 Mar, every merged GitHub contribution is re-checked for reverts, oldest-checked first, using GitHub's REST timeline (GraphQL leaves out the cross-references). Usually 1 request each; at most 40 a run (about 240 an hour), and it pauses if fewer than 1,000 requests are left that hour. A merged revert PR in the same repo, or a revert commit that GitHub shows on the PR's base branch, sets it to 0 with the link as the reason; a revert commit that may not have landed sends it back to a mentor. A mentor's later decision on the same revert sticks. gitlab.com merge requests aren't checked. |
+| Webhook | Sponsor track only. Answers GitHub at once and works in the background; the hourly catch-up covers anything missed. |
+| Reverts | Until the end of results day (4 Mar), every merged GitHub contribution is re-checked for reverts, oldest-checked first, using GitHub's REST timeline (GraphQL leaves out the cross-references). Usually 1 request each; at most 40 a run (about 240 an hour), and it pauses if fewer than 1,000 requests are left that hour. A merged revert PR in the same repo, or a revert commit that GitHub shows on the PR's base branch, sets it to 0 with the link as the reason; a revert commit that may not have landed sends it back to a mentor. A mentor's later decision on the same revert sticks. gitlab.com merge requests aren't checked. |
 | Own work | Staff can't decide, reopen or settle disputes and Unstop links about their own contributions or accounts (enforced in the database). |
-| Abuse limits | 30 Track B checks per person per hour (each spends shared GitHub budget), at most 5 open disputes per person, dispute evidence up to 2,000 characters. |
+| Abuse limits | 30 submission checks per person per hour (each spends shared GitHub budget), at most 5 open disputes per person, dispute evidence up to 2,000 characters. |
 | Restoring a backup | Backups hold data only. Create a project, `supabase link` and `supabase db push`, then `gpg --decrypt <file> \| gunzip \| psql -v ON_ERROR_STOP=1 --single-transaction "<connection string>"`. |
 
 ## Placeholders still to fill
@@ -76,7 +76,7 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 | Discord bot token, server ID, role IDs, #leaderboard webhook | `supabase/functions/.env` | The Discord server and its roles aren't set up yet | Tooling owner |
 | Mentors and organisers | `supabase/seed/staff.sql` | Mentor recruitment is still under way | Mentor coordinator |
 | 35 orgs marked "Being confirmed" | `data/orgs-overrides.json`, then `python3 scripts/build_orgs.py` | Their code isn't on github.com or gitlab.com (GNOME, KDE, Python, Debian, …), so the GitHub or GitLab owners that count must be chosen by hand. Final list before 1 Feb. | Mentor coordinator |
-| `GITHUB_TOKEN` (until the GitHub App exists) | `supabase/functions/.env` | Track B checks and detection need an authenticated GitHub token; the App's token replaces it later | Tooling owner |
+| `GITHUB_TOKEN` (until the GitHub App exists) | `supabase/functions/.env` | Checks, detection and scoring need an authenticated GitHub token; the App's token replaces it later | Tooling owner |
 | Backup secrets `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` | GitHub repo → Settings → Secrets → Actions | Need the database password and a passphrase only you hold | Tooling owner |
 | `registerUrl`, `discordUrl`, `sponsorEmail`, social links | `js/config.js` | Unstop listing and Discord invite go live on 12 Dec | Event lead |
 
@@ -84,6 +84,6 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 
 - **Unstop is imported by hand.** Unstop has no API, so "import the CSV each day" is an upload on `/admin` (lead or organiser). Each upload links waiting participants straight away.
 - **GitLab means gitlab.com.** Sign-in linking works with one GitLab server, so self-hosted GitLab orgs (GNOME, VideoLAN) are among the 35 to confirm. The coordinator can map them to GitHub mirrors or leave them out.
-- **Submissions close at the freeze** (1 Mar 00:00 IST). Mentors keep reviewing and handling disputes until 7 Mar.
-- **Points go through the rules, then a mentor where needed.** Clean contributions are approved automatically at the suggested level; flagged, L3, hand-applied and sampled ones go to a mentor. Track A PRs with no linked, labelled issue arrive with 0 suggested points and a flag, so a mentor confirms the 0.
+- **Dates.** PRs must be opened 1–28 Feb and merged by 3 Mar 23:59 IST (3-day grace period). Hand submissions and disputes close at the same time. Results are final at the closing ceremony on 4 Mar; reviewers clear flagged contributions before then.
+- **Points are automatic; reviewers handle what's flagged.** Warning flags: self-merged, applied by hand, repo is a fork, labelled spam or invalid by maintainers, many PRs to one repo in a day, a diff matching another participant's, a possible revert. A flagged contribution waits at 0 until a reviewer decides.
 - **Reopen** (lead or organiser, from a dispute) sends a decided contribution back to the queue, and the decision log records it.

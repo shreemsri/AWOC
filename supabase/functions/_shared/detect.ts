@@ -1,7 +1,7 @@
 // Automatic Track B detection: one GraphQL request looks up the February pull requests of up to
 // DETECT_BATCH participants at once (GitHub charges about 1 point per request; 5,000 points an hour).
 // Only PRs that pass the quick filters below go on to the full checks in trackb.ts.
-import { inWindow } from "./rules.ts";
+import { mergedOk, openedOk } from "./rules.ts";
 import { HttpError } from "./util.ts";
 
 export const DETECT_BATCH = 25;
@@ -20,7 +20,7 @@ export function detectQuery(people: DetectParticipant[]) {
 
 export type Candidate = { user_id: string; url: string; repo: string };
 
-// pick merged, in-window PRs to eligible GitHub orgs that aren't Track A repos, the author's own repos, or already recorded.
+// pick PRs opened 1–28 Feb and merged by 3 Mar, to eligible GitHub orgs, that aren't sponsor-track repos, the author's own repos, or already recorded.
 // Also reports participants whose login no longer matches their GitHub id (renamed), so their login can be refreshed.
 export function pickCandidates(
   data: any, people: DetectParticipant[], eligibleOwners: Set<string>, trackedRepos: Set<string>, knownUrls: Set<string>,
@@ -33,7 +33,7 @@ export function pickCandidates(
     if (conn?.pageInfo?.hasNextPage) overflow.push(p);
     for (const n of conn?.nodes ?? []) {
       const pr = n?.pullRequest;
-      if (!pr?.merged || !inWindow(pr.createdAt) || !inWindow(pr.mergedAt)) continue;
+      if (!pr?.merged || !openedOk(pr.createdAt) || !mergedOk(pr.mergedAt)) continue;
       const repo = String(pr.baseRepository?.nameWithOwner ?? "").toLowerCase();
       const owner = String(pr.baseRepository?.owner?.login ?? "").toLowerCase();
       if (!eligibleOwners.has(owner) || trackedRepos.has(repo) || owner === p.github_login.toLowerCase()) continue;

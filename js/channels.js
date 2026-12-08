@@ -68,10 +68,10 @@
         if (i === day - 1) { c.strokeStyle = GOLD; c.lineWidth = Math.max(1, w / 120); c.stroke(); }
       }
     },
-    tracks(c, x, y, w, h, k) {               // Tracks: A | B
+    tracks(c, x, y, w, h, k) {               // Orgs: the GSoC program, and a slot for a sponsor track
       bg(c, x, y, w, h, '#0a1226');
       const side = Math.floor(k / 1300) % 2;
-      [[0, 'A', 'CAMPUS', 'rgba(143,182,255,'], [1, 'B', 'GSoC', 'rgba(242,194,126,']].forEach(([i, L, lab, col]) => {
+      [[0, 'G', 'GSoC ORGS', 'rgba(242,194,126,'], [1, '+', 'SPONSOR', 'rgba(143,182,255,']].forEach(([i, L, lab, col]) => {
         const hx = x + i * w / 2, act = side === i;
         c.fillStyle = col + (act ? '.22)' : '.05)'); c.fillRect(hx, y, w / 2, h);
         c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -85,7 +85,7 @@
     },
     pipe(c, x, y, w, h, k) {                 // How it works: a PR travelling the pipeline
       bg(c, x, y, w, h, '#07130d');
-      const names = ['REGISTER', 'PICK ISSUE', 'OPEN PR', 'MENTOR ✓', 'LEADERBOARD'];
+      const names = ['REGISTER', 'PICK ISSUE', 'OPEN PR', 'SCORED ✓', 'LEADERBOARD'];
       const pos = (k / 1100) % 5.6, idx = Math.min(4, Math.floor(pos));
       const pad = w * .12, cy = y + h * .42, step = (w - pad * 2) / 4;
       c.strokeStyle = 'rgba(124,255,160,.25)'; c.lineWidth = Math.max(1, w / 90);
@@ -104,17 +104,17 @@
       c.font = `${w / 18}px ${MONO}`; c.fillStyle = DIM; c.fillText(`step ${idx + 1}/5`, x + w / 2, y + h * .16);
       c.textAlign = 'left';
     },
-    score(c, x, y, w, h, k) {                // Scoring: points ticking up
+    score(c, x, y, w, h, k) {                // Scoring: the worked examples ticking up
       bg(c, x, y, w, h, '#0a1226');
-      const vals = [5, 10, 18, 8, 15, 25, 12, 22, 35], i = Math.floor(k / 1200) % vals.length;
-      const f = clamp((k % 1200) / 500, 0, 1), v = Math.round(vals[i] * ease(f));
+      const ex = [[2, 'TYPO · 2 LINES'], [11, 'DOCS · 120 LINES'], [21, 'BUG FIX · 80 LINES'], [47, 'FEATURE · HARD']], i = Math.floor(k / 1200) % ex.length;
+      const f = clamp((k % 1200) / 500, 0, 1), v = Math.round(ex[i][0] * ease(f));
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.font = `${h * .48}px ${SERIF}`; c.fillStyle = GOLD; c.fillText(`+${v}`, x + w / 2, y + h * .42);
       c.font = `${w / 15}px ${MONO}`; c.fillStyle = 'rgba(255,255,255,.55)';
-      c.fillText(`org L${Math.floor(i / 3) + 1} · PR L${i % 3 + 1}`, x + w / 2, y + h * .14);
+      c.fillText(ex[i][1], x + w / 2, y + h * .14);
       const bw = w * .72, bx = x + (w - bw) / 2, by = y + h * .76;
       c.fillStyle = 'rgba(255,255,255,.1)'; rr(c, bx, by, bw, h * .07, h * .035); c.fill();
-      c.fillStyle = GOLD; rr(c, bx, by, Math.max(h * .07, bw * (v / 35)), h * .07, h * .035); c.fill();
+      c.fillStyle = GOLD; rr(c, bx, by, Math.max(h * .07, bw * (v / 47)), h * .07, h * .035); c.fill();
       c.textAlign = 'left';
     },
     call(c, x, y, w, h, k, now) {            // Mentorship: a live call

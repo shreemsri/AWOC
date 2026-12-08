@@ -41,22 +41,17 @@
         <li><b>GitHub</b><span id="acGithub">…</span><span class="chip ok">Signed in</span></li>
         <li><b>Unstop</b><span id="acUnstop">…</span><span id="acUnstopChip"></span></li>
         <li><b>GitLab</b><span class="small">Only for GSoC orgs on gitlab.com</span><span id="acGitlab"></span></li>
-        <li><b>Discord</b><span class="small" id="acDiscordNote">Optional: gives you the participant role and your track channels</span><span id="acDiscord"></span></li>
+        <li><b>Discord</b><span class="small" id="acDiscordNote">Optional: gives you the participant role and channels</span><span id="acDiscord"></span></li>
       </ul>
       <form id="unstopForm" class="hide">
         <label class="field"><span>Unstop registration ID</span>
           <span class="row"><input class="input" id="unstopId" required autocomplete="off"><button class="btn btn-sm" type="submit">Link</button></span></label>
-        <p class="small">We couldn’t match your GitHub emails to an Unstop registration yet. Enter the ID from your Unstop registration and you can take part straight away: you’ll show as unverified until the organisers’ next Unstop import confirms it (about once a week). Only verified participants receive results, certificates and prizes.</p>
+        <p class="small">We couldn’t match your GitHub username or emails to an Unstop registration yet. Enter the ID from your Unstop registration and you can take part straight away: you’ll show as unverified until the organisers’ next Unstop import confirms it (about once a week). Only verified participants receive results, certificates and prizes.</p>
       </form>
-      <fieldset class="field" id="tracksBox" style="border:0;padding:0;margin:16px 0 0">
-        <legend>Tracks you plan to do. You can score in both; the leaderboards stay separate.</legend>
-        <span class="row"><label class="check"><input type="checkbox" value="A"> Track A · Sponsor &amp; Campus</label>
-        <label class="check"><input type="checkbox" value="B"> Track B · GSoC</label></span>
-      </fieldset>
     </section>
     <section class="box">
-      <h2>Add a Track B contribution by hand</h2>
-      <p class="small">You usually don’t need this: merged PRs to <a href="/orgs">eligible GSoC orgs</a> are found automatically within about an hour. Use it for a change the maintainer applied by hand, or one that hasn’t appeared after a few hours. It must be opened and merged between 1 and 28 Feb 2027.</p>
+      <h2>Add a contribution by hand</h2>
+      <p class="small">You usually don’t need this: merged PRs to <a href="/orgs">eligible GSoC orgs</a> are found and scored automatically within about an hour. Use it for a change the maintainer applied by hand, or one that hasn’t appeared after a few hours. It must be opened between 1 and 28 Feb 2027 and merged by 3 Mar 2027.</p>
       <form id="submitForm">
         <label class="field"><span>Link</span><input class="input" id="prUrl" type="url" placeholder="https://github.com/owner/repo/pull/123" required></label>
         <label class="check"><input type="checkbox" id="handApplied"> Applied by maintainer (closed, not merged)</label>
@@ -70,12 +65,12 @@
   <section class="box hide" id="noticesBox"><h2>Reminders</h2><ul class="contribs" id="notices"></ul></section>
   <section class="box">
     <h2>Your contributions</h2>
-    <p class="small">Each one moves through these stages. Points reach the leaderboard after the next review pass, at least twice a week.</p>
+    <p class="small">Each one is scored as soon as it’s found. It counts 24 hours after merging if nothing needs a reviewer, and reaches the leaderboard on the next Monday or Thursday at 8 PM IST.</p>
     <ul class="contribs" id="contribs"><li class="small">Nothing yet.</li></ul>
   </section>
   <section class="box" id="disputeBox">
     <h2>Raise a dispute</h2>
-    <p class="small">Open until <b>7 Mar 2027</b>. Mentors check the logged decision on the contribution; the organising team’s decision is final.</p>
+    <p class="small">Open until <b>3 Mar 2027, 23:59 IST</b>. Reviewers check the logged decision on the contribution; the organising team’s decision is final.</p>
     <form id="disputeForm">
       <label class="field"><span>Contribution</span><select class="input" id="dContrib"><option value="">Not about one contribution</option></select></label>
       <label class="field"><span>What’s wrong?</span><textarea class="input" id="dText" required minlength="10" maxlength="4000"></textarea></label>

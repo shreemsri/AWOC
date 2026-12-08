@@ -1,7 +1,7 @@
 // Organisers upload Unstop's participant export from /admin (Unstop has no API). The browser reads the CSV,
 // shows a preview, and sends only the needed columns here; this function validates and saves them, then
-// verifies everyone waiting (matching emails or typed Unstop IDs).
-import { admin, caller, handler, HttpError, json, staffRole } from "../_shared/util.ts";
+// verifies everyone waiting: GitHub username first, then email, then a typed Unstop ID.
+import { admin, caller, handler, HttpError, json, normGithub, staffRole } from "../_shared/util.ts";
 
 const MAX_ROWS = 20000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -21,7 +21,7 @@ Deno.serve(handler(async (req) => {
   for (const r of rows) {
     const id = String(r?.unstop_id ?? "").trim().slice(0, 64), email = String(r?.email ?? "").trim().toLowerCase().slice(0, 320);
     if (!id || !EMAIL.test(email)) { skipped++; continue; }
-    seen.set(id, { unstop_id: id, email, name: r.name ? String(r.name).slice(0, 200) : null,
+    seen.set(id, { unstop_id: id, email, github: normGithub(r.github), name: r.name ? String(r.name).slice(0, 200) : null,
       college: r.college ? String(r.college).slice(0, 300) : null, raw: r.raw && typeof r.raw === "object" ? r.raw : {}, imported_at: at });
   }
   const list = [...seen.values()];

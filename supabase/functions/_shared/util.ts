@@ -60,3 +60,10 @@ export const ist = (iso: string | number | Date) =>
   new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) + " IST";
 
 export const SITE = () => Deno.env.get("SITE_URL") ?? "https://awoc-site.vercel.app";
+
+// a GitHub username as typed on the Unstop form: "@Name", "github.com/name/", "https://github.com/name" → "name"; null if not a username
+export function normGithub(raw: unknown): string | null {
+  const s = String(raw ?? "").trim().toLowerCase().replace(/\s+/g, "")
+    .replace(/^(https?:\/\/)?(www\.)?github\.com\//, "").replace(/^@/, "").replace(/[/?#].*$/, "");
+  return /^[a-z0-9](?:[a-z0-9-]{0,38})$/.test(s) ? s : null;
+}

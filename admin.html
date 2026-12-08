@@ -41,6 +41,7 @@
     </section>
     <div class="tabs" role="tablist" aria-label="Sections">
       <button role="tab" aria-selected="true" data-p="queue">Review queue <span id="qCount"></span></button>
+      <button role="tab" aria-selected="false" data-p="scored">Scored</button>
       <button role="tab" aria-selected="false" data-p="publish">Publish</button>
       <button role="tab" aria-selected="false" data-p="import">Unstop import</button>
       <button role="tab" aria-selected="false" data-p="links">Account links</button>
@@ -51,13 +52,19 @@
     <section class="box" data-panel="queue">
       <div class="row" style="justify-content:space-between"><h2>Review queue</h2>
         <label class="check"><input type="checkbox" id="mineOnly"> Only my orgs and repos</label></div>
-      <p class="small">Clean contributions are approved automatically 24 hours after merging. This queue holds what needs a person: flagged ones, Track B L3 (two different mentors), hand-applied changes, Track A PRs without a labelled issue, and a random 10% spot-check. Flagged items first. Track A: Easy 4 / Hard 8. Track B: org level × PR level, 5–35. Reject and bad faith need a reason the participant can see.</p>
+      <p class="small">Everything is scored automatically: points = (type + size) × difficulty × repo stars. Clean contributions count 24 hours after merging (on 4 Mar, straight away). This queue holds only what needs a person: flagged contributions and hand-applied changes. Approve at the automatic score, or correct the type or difficulty first. Reject and bad faith need a reason the participant can see. The “Scored” tab shows everything else.</p>
       <div id="queue"></div>
+    </section>
+
+    <section class="box hide" data-panel="scored">
+      <h2>Scored automatically</h2>
+      <p class="small">The latest 200 contributions the system has scored, so reviewers can see every score. To change one, a lead or organiser reopens it from a dispute.</p>
+      <div class="scroll"><table class="table"><thead><tr><th>Contribution</th><th>Participant</th><th>Type</th><th class="num">Lines</th><th>Difficulty</th><th class="num">Stars</th><th>Stage</th><th class="num">Points</th></tr></thead><tbody id="scored"></tbody></table></div>
     </section>
 
     <section class="box hide" data-panel="publish">
       <h2>Publish the leaderboard</h2>
-      <p>The leaderboard publishes itself every night at 23:00 IST from 1 Feb to 7 Mar, and posts the standings in #leaderboard on Discord. Use this button only to publish sooner.</p>
+      <p>The leaderboard publishes itself on session days, every Monday and Thursday at 20:00 IST from 1 Feb to 4 Mar, counting decisions made by 12:00 that day, and posts the standings in #leaderboard on Discord. This button publishes everything decided so far, straight away, for example before the 4 Mar closing ceremony. From 4 Mar only verified participants are ranked.</p>
       <p class="small" id="pubState"></p>
       <button class="btn btn-gold" id="pubBtn" type="button">Publish leaderboard</button>
       <div class="note" id="pubOut"></div>
@@ -65,18 +72,19 @@
 
     <section class="box hide" data-panel="import">
       <h2>Import Unstop registrations</h2>
-      <p>Export the participant list from the Unstop dashboard as CSV and upload it here about once a week, and once more before results. Participants whose verified GitHub email or typed Unstop ID matches become verified straight away.</p>
+      <p>Export the participant list from the Unstop dashboard as CSV and upload it here about once a week, and once more before results. Participants are matched by the GitHub username on the Unstop form first (when only one registration has it), then by verified email, then by a typed Unstop ID, and become verified straight away.</p>
       <p class="small" id="regCount"></p>
       <div class="row"><input class="input" type="file" id="csvFile" accept=".csv,text/csv"><button class="btn btn-sm" type="button" id="csvRead">Read file</button></div>
       <div id="csvPreview" class="hide">
         <div class="row" style="margin-top:12px">
           <label class="small">Registration ID column <select class="input" id="colId"></select></label>
           <label class="small">Email column <select class="input" id="colEmail"></select></label>
+          <label class="small">GitHub username column <select class="input" id="colGithub"></select></label>
           <label class="small">Name column <select class="input" id="colName"></select></label>
           <label class="small">College column <select class="input" id="colCollege"></select></label>
         </div>
         <p class="small" id="csvSummary"></p>
-        <div class="scroll"><table class="table"><thead><tr><th>Registration ID</th><th>Email</th><th>Name</th><th>College</th></tr></thead><tbody id="csvRows"></tbody></table></div>
+        <div class="scroll"><table class="table"><thead><tr><th>Registration ID</th><th>Email</th><th>GitHub</th><th>Name</th><th>College</th></tr></thead><tbody id="csvRows"></tbody></table></div>
         <button class="btn btn-sm" type="button" id="csvBtn" style="margin-top:12px">Import these rows</button>
       </div>
       <div class="note" id="csvOut"></div>
@@ -92,7 +100,7 @@
 
     <section class="box hide" data-panel="disputes">
       <h2>Disputes</h2>
-      <p class="small">Raised by 7 Mar 2027. Check the decision log for the contribution; reopening sends it back to the review queue.</p>
+      <p class="small">Raised by 3 Mar 2027. Check the decision log for the contribution; reopening sends it back to the review queue.</p>
       <div id="disputeList"></div>
     </section>
 

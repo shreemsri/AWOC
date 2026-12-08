@@ -1,10 +1,14 @@
 // /admin: review queue, publish, Unstop import, blocked links, disputes and the decision log.
-// The database enforces every rule (roles, reasons, two mentors for L3); this page only presents it.
+// The database enforces every rule (roles, reasons, nobody reviews their own work); this page only presents it.
 import { sb, configured, $, $$, esc, ist, short, say, call, header } from './app.js';
 
-const POINTS_B = [[5, 10, 18], [8, 15, 25], [12, 22, 35]];
+// the scoring formula, as in supabase/functions/_shared/rules.ts (the database recomputes it on every decision)
+const CAT = { typo: ['Typo / minor docs', 2], docs: ['Substantial docs', 5], tests: ['Tests / CI', 6], bugfix: ['Bug fix', 10], feature: ['Feature', 15], major: ['Perf / security / refactor', 18], deps: ['Lockfiles only', 0] };
+const DIFF = { easy: ['Easy ×1.0', 10], normal: ['Normal ×1.2', 12], hard: ['Hard ×1.5', 15] };
+const bonus = l => l == null || l < 10 ? 0 : l < 50 ? 2 : l <= 200 ? 4 : 6;
+const scoreB = (cat, lines, diff, org) => cat === 'deps' ? 0 : Math.round((CAT[cat][1] + bonus(lines)) * DIFF[diff][1] * [100, 125, 150][org - 1] / 1000);
 const OUTCOME = { approve: 'Approved', approve_hand_applied: 'Approved (hand-applied)', reject: 'Rejected', bad_faith: 'Bad faith', reopen: 'Reopened' };
-const FLAG = { no_linked_issue: 'No linked issue', issue_not_labelled: 'Issue not labelled', tiny_diff: 'Tiny diff', many_prs_one_repo_day: 'Many PRs to one repo in a day',
+const FLAG = { no_linked_issue: 'No linked issue', issue_not_labelled: 'Issue not labelled', tiny_diff: 'Tiny diff', many_prs_one_repo_day: 'Many PRs to one repo in a day', spam_label: 'Labelled spam or invalid by maintainers',
   similar_diff: 'Diff looks like another participant’s', applied_by_maintainer: 'Applied by maintainer', repo_is_a_fork: 'Repo is a fork', issue_claimed_by_someone_else: 'Issue was claimed by someone else', self_merged: 'Merged by the author themselves',
   possibly_reverted: 'A commit may have reverted it', reverted: 'Reverted' };
 let me, staff = {}, lead = false;
@@ -12,33 +16,31 @@ let me, staff = {}, lead = false;
 const name = id => id ? (staff[id]?.name || 'a mentor') : 'Automatic';
 
 /* ---------- review queue ---------- */
-function levelOptions(c) {
-  if (c.track === 'A') return [[1, 'Easy · 4'], [2, 'Hard · 8']];
-  return [1, 2, 3].map(l => [l, `L${l} ${['Minor', 'Standard', 'Substantial'][l - 1]} · ${POINTS_B[(c.org_level || 1) - 1][l - 1]}`]);
-}
+const opts = (map, sel) => Object.entries(map).map(([k, [t]]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${t}</option>`).join('');
 function card(c) {
   const flags = [...c.flags];
-  const first = c.stage === 'awaiting_second' ? (c.decisions || []).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] : null;
-  const lvl = c.level || c.suggested_level;
-  return `<article class="card-r ${flags.length || first ? 'flagged' : ''}" data-id="${c.id}" data-user="${c.user_id}">
-    <div class="row"><span class="chip">Track ${c.track}</span>${c.source === 'sweep' ? '<span class="chip">Found automatically</span>' : ''}${c.sampled && !flags.length && c.stage === 'awaiting_review' ? '<span class="chip">Spot-check</span>' : ''}${flags.map(f => `<span class="chip warn">${esc(FLAG[f] || f)}</span>`).join('')}</div>
+  return `<article class="card-r ${flags.length ? 'flagged' : ''}" data-id="${c.id}" data-user="${c.user_id}">
+    <div class="row">${c.track === 'A' ? '<span class="chip">Sponsor track</span>' : ''}${c.source === 'sweep' ? '<span class="chip">Found automatically</span>' : ''}${flags.map(f => `<span class="chip warn">${esc(FLAG[f] || f)}</span>`).join('')}</div>
     <h3 style="margin-top:8px"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title || short(c.url))}</a></h3>
     <div class="facts-r">
       <span>${esc(c.repo)}</span><span>by <a href="https://github.com/${esc(c.participants?.github_login)}" target="_blank" rel="noopener">@${esc(c.participants?.github_login)}</a></span>
       ${c.track === 'B' ? `<span>${esc(c.orgs?.name || c.org_slug)} · ${(c.stars ?? 0).toLocaleString('en-IN')} ★ · org L${c.org_level}</span>` : `<span>Issue: ${c.issue_url ? `<a href="${esc(c.issue_url)}" target="_blank" rel="noopener">${esc(c.issue_label || 'no label')}</a>` : 'none linked'}</span>`}
-      <span>${c.lines_changed ?? '?'} lines · ${c.files_changed ?? '?'} files</span>
-      <span>Suggested: ${c.track === 'A' ? (c.suggested_level === 2 ? 'Hard' : 'Easy') : 'L' + c.suggested_level} · ${c.suggested_points} pts</span>
+      <span>${c.lines_changed ?? '?'} lines changed (${c.meaningful_lines ?? '?'} counted) · ${c.files_changed ?? '?'} files</span>
+      <span>Automatic score: ${c.track === 'A' ? (c.suggested_level === 2 ? 'Hard' : 'Easy') : `${esc(CAT[c.category]?.[0] || '?')} · ${esc(DIFF[c.difficulty]?.[0] || '?')}`} · ${c.suggested_points} pts</span>
+      ${c.labels?.length ? `<span>Labels: ${esc(c.labels.join(', '))}</span>` : ''}
+      ${c.issue_url ? `<span>Linked issue: <a href="${esc(c.issue_url)}" target="_blank" rel="noopener">${esc(short(c.issue_url))}</a></span>` : ''}
       <span>Opened ${ist(c.opened_at)} · ${c.hand_applied ? 'closed' : 'merged'} ${ist(c.merged_at)}</span>
       ${c.proof_url ? `<span>Proof: <a href="${esc(c.proof_url)}" target="_blank" rel="noopener">${esc(short(c.proof_url))}</a></span>` : ''}
       ${c.revert_seen && flags.includes('possibly_reverted') ? `<span>Possible revert: <a href="${esc(c.revert_seen)}" target="_blank" rel="noopener">${esc(short(c.revert_seen))}</a> (check it landed on the main branch)</span>` : ''}
     </div>
-    ${first ? `<p class="note warn">First approval at L3 by ${esc(name(first.mentor_id))}. A different mentor gives the second.</p>` : ''}
     <button class="btn btn-ghost btn-sm js-others" type="button">Their other contributions</button><ul class="contribs small js-others-list"></ul>
     ${c.user_id === me?.user_id ? '<p class="note warn">This is your own contribution, so another mentor will review it.</p>' : `<form class="decide">
       <select class="input" name="o" aria-label="Outcome">
         <option value="approve">Approve</option>${c.proof_url ? '<option value="approve_hand_applied">Approve as hand-applied</option>' : ''}
         <option value="reject">Reject · 0</option><option value="bad_faith">Bad faith · −5</option></select>
-      <select class="input" name="lvl" aria-label="Level">${levelOptions(c).map(([v, t]) => `<option value="${v}" ${v === lvl ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      ${c.track === 'B' ? `<select class="input" name="cat" aria-label="Type">${opts(CAT, c.category)}</select>
+      <select class="input" name="diff" aria-label="Difficulty">${opts(DIFF, c.difficulty)}</select>
+      <span class="small js-pts">${c.category && c.difficulty && c.org_level ? scoreB(c.category, c.meaningful_lines, c.difficulty, c.org_level) + ' points if approved' : ''}</span>` : ''}
       <textarea class="input" name="note" placeholder="Reason the participant can see (required to reject or mark bad faith)"></textarea>
       <div class="row"><button class="btn btn-sm" type="submit">Save decision</button><span class="small js-out"></span></div>
     </form>`}</article>`;
@@ -58,16 +60,33 @@ async function loadQueue() {
   $$('#queue .js-others').forEach(b => b.addEventListener('click', async () => {
     const art = b.closest('article');
     const { data: o } = await sb.from('contributions').select('url,title,track,stage,points').eq('user_id', art.dataset.user).neq('id', art.dataset.id).order('created_at');
-    art.querySelector('.js-others-list').innerHTML = o?.length ? o.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || short(x.url))}</a> · Track ${x.track} · ${esc(x.stage)}${x.points != null ? ' · ' + x.points + ' pts' : ''}</li>`).join('') : '<li>No other contributions.</li>';
+    art.querySelector('.js-others-list').innerHTML = o?.length ? o.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || short(x.url))}</a> · ${esc(x.stage)}${x.points != null ? ' · ' + x.points + ' pts' : ''}</li>`).join('') : '<li>No other contributions.</li>';
+  }));
+  // the points shown update as a reviewer corrects the type or difficulty
+  $$('#queue form').forEach(f => f.addEventListener('change', () => {
+    const c = data.find(x => x.id === Number(f.closest('article').dataset.id)), p = f.querySelector('.js-pts');
+    if (p && f.cat && c?.org_level) p.textContent = scoreB(f.cat.value, c.meaningful_lines, f.diff.value, c.org_level) + ' points if approved';
   }));
   $$('#queue form').forEach(f => f.addEventListener('submit', async e => {
     e.preventDefault();
     const art = f.closest('article'), out = f.querySelector('.js-out');
-    const { data: c, error } = await sb.rpc('decide', { cid: Number(art.dataset.id), o: f.o.value, lvl: Number(f.lvl.value), note: f.note.value || null });
+    const { data: c, error } = await sb.rpc('decide', { cid: Number(art.dataset.id), o: f.o.value, cat: f.cat?.value || null, diff: f.diff?.value || null, note: f.note.value || null });
     if (error) { out.textContent = error.message; out.style.color = '#ff9b9b'; return; }
-    out.style.color = ''; out.textContent = c.stage === 'awaiting_second' ? 'First approval saved; waiting for a second mentor.' : `Saved: ${c.stage.replace('_', ' ')}, ${c.points} points.`;
+    out.style.color = ''; out.textContent = `Saved: ${c.stage.replace('_', ' ')}, ${c.points} points.`;
     setTimeout(loadQueue, 900);
   }));
+}
+
+/* ---------- everything scored, for reviewers to see ---------- */
+async function loadScored() {
+  const { data, error } = await sb.from('contributions')
+    .select('url,title,category,meaningful_lines,difficulty,stars,stage,points,suggested_points,participants(github_login)')
+    .not('stage', 'in', '(awaiting_review,awaiting_second)').order('decided_at', { ascending: false }).limit(200);
+  if (error) return;
+  $('#scored').innerHTML = data.length ? data.map(c => `<tr><td><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title || short(c.url))}</a></td>
+      <td>@${esc(c.participants?.github_login)}</td><td>${esc(CAT[c.category]?.[0] || '—')}</td><td class="num">${c.meaningful_lines ?? '—'}</td>
+      <td>${esc(DIFF[c.difficulty]?.[0] || '—')}</td><td class="num">${(c.stars ?? 0).toLocaleString('en-IN')}</td><td>${esc(c.stage)}</td><td class="num">${c.points ?? ''}</td></tr>`).join('')
+    : '<tr><td colspan="8" class="small">Nothing scored yet.</td></tr>';
 }
 
 /* ---------- publish ---------- */
@@ -120,10 +139,10 @@ export const guessColumn = (header, ...patterns) => { for (const re of patterns)
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 let csv = null;
 function csvRows() {
-  const [iId, iEmail, iName, iCollege] = ['#colId', '#colEmail', '#colName', '#colCollege'].map(s => Number($(s).value));
+  const [iId, iEmail, iGithub, iName, iCollege] = ['#colId', '#colEmail', '#colGithub', '#colName', '#colCollege'].map(s => Number($(s).value));
   const good = [], bad = [];
   for (const r of csv.slice(1)) {
-    const row = { unstop_id: (r[iId] ?? '').trim(), email: (r[iEmail] ?? '').trim().toLowerCase(),
+    const row = { unstop_id: (r[iId] ?? '').trim(), email: (r[iEmail] ?? '').trim().toLowerCase(), github: iGithub >= 0 ? (r[iGithub] ?? '').trim() || null : null,
       name: iName >= 0 ? (r[iName] ?? '').trim() || null : null, college: iCollege >= 0 ? (r[iCollege] ?? '').trim() || null : null,
       raw: Object.fromEntries(csv[0].map((h, k) => [h, r[k] ?? ''])) };
     (row.unstop_id && EMAIL.test(row.email) ? good : bad).push(row);
@@ -133,7 +152,8 @@ function csvRows() {
 function preview() {
   const { good, bad } = csvRows();
   $('#csvSummary').textContent = `${good.length} rows ready to import` + (bad.length ? `, ${bad.length} skipped because the ID or email is missing or invalid.` : '.') + ' First 5 shown:';
-  $('#csvRows').innerHTML = good.slice(0, 5).map(r => `<tr><td class="mono">${esc(r.unstop_id)}</td><td>${esc(r.email)}</td><td>${esc(r.name || '')}</td><td>${esc(r.college || '')}</td></tr>`).join('');
+  $('#csvRows').innerHTML = good.slice(0, 5).map(r => `<tr><td class="mono">${esc(r.unstop_id)}</td><td>${esc(r.email)}</td><td>${esc(r.github || '')}</td><td>${esc(r.name || '')}</td><td>${esc(r.college || '')}</td></tr>`).join('');
+  if ($('#colGithub').value === '-1') say($('#csvOut'), 'No GitHub username column chosen: participants will be matched by email or typed ID only.', 'warn'); else say($('#csvOut'), '');
   $('#csvBtn').disabled = !lead || !good.length;
 }
 $('#csvRead').addEventListener('click', async () => {
@@ -145,14 +165,15 @@ $('#csvRead').addEventListener('click', async () => {
   const guesses = {
     '#colId': guessColumn(h, /^(unstop|registration|reg\.?|participant|candidate|user)\s*(id|no\.?|number)$/i, /registration.*id/i, /^id$/i),
     '#colEmail': guessColumn(h, /^e-?mail/i, /e-?mail/i),
+    '#colGithub': guessColumn(h, /github/i, /git\s*hub|gh\s*user/i),
     '#colName': guessColumn(h, /^(full\s*)?name$/i, /name/i),
     '#colCollege': guessColumn(h, /college|institute|university|organi[sz]ation/i),
   };
   for (const [sel, g] of Object.entries(guesses)) {
-    $(sel).innerHTML = (sel === '#colName' || sel === '#colCollege' ? '<option value="-1">(none)</option>' : '') + h.map((x, i) => `<option value="${i}" ${i === g ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    $(sel).innerHTML = (['#colName', '#colCollege', '#colGithub'].includes(sel) ? `<option value="-1" ${g < 0 ? 'selected' : ''}>(none)</option>` : '') + h.map((x, i) => `<option value="${i}" ${i === g ? 'selected' : ''}>${esc(x)}</option>`).join('');
     $(sel).onchange = preview;
   }
-  $('#csvPreview').classList.remove('hide'); say($('#csvOut'), ''); preview();
+  $('#csvPreview').classList.remove('hide'); preview();
 });
 $('#csvBtn').addEventListener('click', async () => {
   const { good } = csvRows();
@@ -228,7 +249,7 @@ async function loadHealth() {
   const item = (label, value, state) => `<div class="hitem ${state}"><span class="small">${label}</span><b>${value}</b></div>`;
   $('#healthGrid').innerHTML = [
     item('Background job', sweepOk ? `Running · ${ago(h.last_sweep)}` : `Not running · last ${ago(h.last_sweep)}`, sweepOk ? 'ok' : 'bad'),
-    item('Everyone checked for Track B PRs', ago(h.last_detect), ''),
+    item('Everyone checked for new PRs', ago(h.last_detect), ''),
     item('Last GitHub event', ago(h.last_webhook), ''),
     item('Leaderboard published', ago(h.last_publish), ''),
     item('GitHub budget left this hour', h.github_remaining ?? '—', h.github_remaining != null && h.github_remaining < 500 ? 'bad' : ''),
@@ -257,6 +278,6 @@ async function main() {
     $$('[data-panel]').forEach(p => p.classList.toggle('hide', p.dataset.panel !== b.dataset.p));
   }));
   loadHealth(); setInterval(loadHealth, 60e3);
-  loadQueue(); loadPublish(); loadImport(); loadLinks(); loadDisputes(); loadLog();
+  loadQueue(); loadScored(); loadPublish(); loadImport(); loadLinks(); loadDisputes(); loadLog();
 }
 main();

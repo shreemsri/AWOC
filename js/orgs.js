@@ -1,4 +1,4 @@
-// /orgs: the Track B eligible-org list, built from Google's official GSoC 2024-2026 lists (scripts/build_orgs.py).
+// /orgs: the eligible GSoC org list, built from Google's official GSoC 2024-2026 lists (scripts/build_orgs.py).
 import { $, esc, header } from './app.js';
 
 header();

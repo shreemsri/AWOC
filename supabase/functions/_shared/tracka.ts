@@ -1,11 +1,11 @@
 // Record a merged Track A pull request (from the webhook or the sweep).
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { closingIssues } from "./github.ts";
-import { inWindow, LABEL_LEVEL, pointsA, suggestLevel, TINY_DIFF } from "./rules.ts";
+import { LABEL_LEVEL, mergedOk, openedOk, pointsA, TINY_DIFF } from "./rules.ts";
 import { sha256 } from "./util.ts";
 
 export async function recordTrackA(db: SupabaseClient, octokit: any, pr: any, source: "webhook" | "sweep") {
-  if (!pr.merged_at || !inWindow(pr.created_at) || !inWindow(pr.merged_at)) return "outside window or not merged";
+  if (!pr.merged_at || !openedOk(pr.created_at) || !mergedOk(pr.merged_at)) return "outside window or not merged";
   const { data: p } = await db.from("participants").select("user_id").eq("github_id", pr.user.id).maybeSingle();
   if (!p) return "author is not a signed-in participant";
   const { data: dup } = await db.from("contributions").select("id").eq("url", pr.html_url).maybeSingle();
@@ -42,7 +42,7 @@ export async function recordTrackA(db: SupabaseClient, octokit: any, pr: any, so
     lines_changed: lines, files_changed: pr.changed_files ?? names.length,
     diff_sig: await sha256(repo + "|" + [...names].sort().join(",") + "|" + lines),
     issue_url: issue?.url ?? null, issue_label: label ?? null,
-    suggested_level: level ?? (suggestLevel(lines, names) === 3 ? 2 : 1),
+    suggested_level: level ?? 1,
     suggested_points: level ? pointsA(level) : 0, // a PR without a linked, labelled issue scores 0
     flags, source,
   });

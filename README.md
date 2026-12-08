@@ -21,7 +21,7 @@ awoc-site/
 
 ## Tracking system
 
-Sign-in with GitHub, Unstop linking, Track A/B tracking, mentor review and the leaderboard: see [BACKEND.md](BACKEND.md). The inner pages are `login.html`, `dashboard.html`, `leaderboard.html`, `admin.html`, `rules.html` (the rulebook) and `orgs.html` (eligible GSoC orgs). Until the Supabase placeholders in `js/config.js` are filled in, they show "opens 25 Jan" messages instead of failing.
+Sign-in with GitHub, Unstop linking, automatic detection and scoring of GSoC contributions, review of flagged ones and the leaderboard: see [BACKEND.md](BACKEND.md). The inner pages are `login.html`, `dashboard.html`, `leaderboard.html`, `admin.html`, `rules.html` (the rulebook) and `orgs.html` (eligible GSoC orgs). Until the Supabase placeholders in `js/config.js` are filled in, they show "opens 25 Jan" messages instead of failing.
 
 ## Before launch (12 Dec 2026)
 
