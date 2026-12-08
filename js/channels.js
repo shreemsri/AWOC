@@ -172,34 +172,48 @@
       c.font = `${w / 16}px ${MONO}`; c.fillStyle = 'rgba(255,255,255,.55)'; c.textAlign = 'right';
       c.fillText(`${Math.round(pc * 100)}%`, x + w - pad, y + h * .84); c.textAlign = 'left';
     },
-    bars(c, x, y, w, h, k) {                 // Partners: colour bars, then the organising chapters' logos
-      const bw = w / BARS.length;
-      BARS.forEach((col, i) => { c.fillStyle = col; c.fillRect(x + i * bw, y, bw + 1, h); });
-      c.fillStyle = 'rgba(255,255,255,.15)'; c.fillRect(x, y, w, h);
-      if (k === undefined) return;                       // power-on flash: plain bars
+    bars(c, x, y, w, h, k) {                 // Partners: the organising chapters' logos, one at a time, CRT on/off
+      if (k === undefined) {                             // the computer's power-on flash keeps its test bars
+        const bw = w / BARS.length;
+        BARS.forEach((col, i) => { c.fillStyle = col; c.fillRect(x + i * bw, y, bw + 1, h); });
+        return;
+      }
+      bg(c, x, y, w, h, '#05070c');
       const ready = ORG_LOGOS.filter(im => im.complete && im.naturalWidth);
-      c.fillStyle = `rgba(8,14,32,${.62 * clamp(k / 500, 0, 1)})`; c.fillRect(x, y, w, h);
-      if (!ready.length) return;
-      const a = clamp((k - 250) / 600, 0, 1);            // fade the panel in after the switch
-      c.globalAlpha = a;
-      c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = `${w / 19}px ${MONO}`; c.fillStyle = 'rgba(255,255,255,.9)';
-      c.fillText('ORGANISED BY', x + w / 2, y + h * .2);
-      // white card holding the logos side by side, scaled to fit
-      const cw = w * .84, ch = h * .5, cx = x + (w - cw) / 2, cy = y + h * .33, pad = ch * .14;
-      c.fillStyle = '#fff'; rr(c, cx, cy, cw, ch, ch * .12); c.fill();
-      const gap = pad, ih = ch - pad * 2;
-      const widths = ready.map(im => im.naturalWidth * ih / im.naturalHeight);
-      const scale = Math.min(1, (cw - pad * 2 - gap * (ready.length - 1)) / widths.reduce((s, v) => s + v, 0));
-      let lx = cx + (cw - (widths.reduce((s, v) => s + v, 0) * scale + gap * (ready.length - 1))) / 2;
-      ready.forEach((im, i) => {
-        const iw = widths[i] * scale, hh = ih * scale;
-        c.drawImage(im, lx, cy + (ch - hh) / 2, iw, hh);
-        lx += iw + gap;
-      });
-      c.font = `${w / 24}px ${MONO}`; c.fillStyle = 'rgba(255,255,255,.75)';
-      c.fillText('ACM · ACM-W  ABESEC', x + w / 2, y + h * .92);
-      c.globalAlpha = 1; c.textAlign = 'left';
+      if (!ready.length) return;                         // logos still loading: dark tube
+      const ON = 450, SHOW = 2800, OFF = 420, DARK = 300, P = ON + SHOW + OFF + DARK;
+      const t = k % P, im = ready[Math.floor(k / P) % ready.length];
+      const LINE = .012;                                 // height of the thin "scan line" stage
+      let sx = 1, sy = 1, glow = 0;
+      if (t < ON) {                                      // turn on: dot -> line -> full picture
+        const u = t / ON;
+        if (u < .35) { sx = ease(u / .35); sy = LINE; glow = 1; }
+        else { const v = (u - .35) / .65; sy = LINE + (1 - LINE) * ease(v); glow = 1 - v; }
+      } else if (t < ON + SHOW) {
+        // steady picture
+      } else if (t < ON + SHOW + OFF) {                  // turn off: picture -> line -> dot
+        const u = (t - ON - SHOW) / OFF;
+        if (u < .6) { const v = u / .6; sy = 1 - (1 - LINE) * ease(v); glow = v; }
+        else { sy = LINE; sx = 1 - ease((u - .6) / .4); glow = 1; }
+      } else return;                                     // dark gap before the next logo
+      const cx = x + w / 2, cy = y + h / 2;
+      c.save();
+      c.translate(cx, cy); c.scale(Math.max(sx, .004), sy); c.translate(-cx, -cy);
+      c.fillStyle = '#fff'; c.fillRect(x, y, w, h);
+      const pad = Math.min(w, h) * .12;
+      const s = Math.min((w - 2 * pad) / im.naturalWidth, (h - 2 * pad) / im.naturalHeight);
+      const iw = im.naturalWidth * s, ih = im.naturalHeight * s;
+      c.drawImage(im, cx - iw / 2, cy - ih / 2, iw, ih);
+      if (glow > 0) { c.fillStyle = `rgba(255,255,255,${glow})`; c.fillRect(x, y, w, h); }
+      c.restore();
+      if (sy <= LINE + .001) {                           // soft bloom around the bright line / dot
+        const r = w * .5 * Math.max(sx, .02);
+        const g = c.createRadialGradient(cx, cy, 0, cx, cy, r);
+        g.addColorStop(0, 'rgba(200,225,255,.55)'); g.addColorStop(1, 'rgba(200,225,255,0)');
+        c.save(); c.translate(cx, cy); c.scale(1, .18); c.translate(-cx, -cy);
+        c.fillStyle = g; c.fillRect(cx - r, cy - r, r * 2, r * 2);
+        c.restore();
+      }
     },
     ask(c, x, y, w, h, k, now) {             // FAQ: a blinking question
       bg(c, x, y, w, h, '#0a1226');
