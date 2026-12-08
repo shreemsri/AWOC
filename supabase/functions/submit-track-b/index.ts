@@ -4,6 +4,8 @@ import { admin, caller, handler, HttpError, json } from "../_shared/util.ts";
 import { WINDOW } from "../_shared/rules.ts";
 import { examineTrackB } from "../_shared/trackb.ts";
 
+const SUBMITS_PER_HOUR = 30;
+
 Deno.serve(handler(async (req) => {
   const db = admin();
   const user = await caller(req, db);
@@ -12,6 +14,10 @@ Deno.serve(handler(async (req) => {
   if (Date.now() >= WINDOW.freeze) throw new HttpError(400, "Submissions closed when the leaderboard froze on 1 Mar 2027.");
   const { data: p } = await db.from("participants").select("*").eq("user_id", user.id).maybeSingle();
   if (!p) throw new HttpError(400, "Open your dashboard once so your account is set up, then submit again.");
+  // each check spends shared GitHub budget, so one person can't drain it for everyone
+  const { data: recent, error: rateErr } = await db.rpc("note_submit", { uid: user.id });
+  if (rateErr) throw new Error(rateErr.message);
+  if ((recent ?? 0) > SUBMITS_PER_HOUR) throw new HttpError(429, `That's more than ${SUBMITS_PER_HOUR} checks in an hour. Please wait a little and try again.`);
 
   const res = await examineTrackB(db, p, String(body.url ?? ""), {
     handApplied: !!body.hand_applied, proof: String(body.proof_url ?? ""), source: "submitted" });

@@ -6,8 +6,11 @@
 #    It is kept for 14 days as a workflow artifact. Repository secrets needed (Settings → Secrets → Actions):
 #      SUPABASE_DB_URL    the Session pooler connection string from Supabase (Connect → Session pooler), with the password
 #      BACKUP_PASSPHRASE  any long password; keep it somewhere safe, it's the only way to open a backup
-#    To restore: download the artifact, then
-#      gpg --decrypt awoc-<date>.sql.gz.gpg | gunzip | psql "<connection string>"
+#    The backup holds data only (sign-in accounts first, then the AWoC tables); the structure comes from the migrations in git.
+#    To restore into a new Supabase project:
+#      1. supabase link --project-ref <new ref>, then supabase db push   (tables, rules, triggers, schedule)
+#      2. download the artifact, then
+#         gpg --decrypt awoc-<date>.sql.gz.gpg | gunzip | psql -v ON_ERROR_STOP=1 --single-transaction "<new connection string>"
 name: Daily health check and backup
 
 on:
@@ -50,11 +53,12 @@ jobs:
             exit 0
           fi
           F="awoc-$(date -u +%Y-%m-%d).sql.gz.gpg"
+          # Data only, in restore order: sign-in accounts first (participants point at them), then the AWoC tables.
+          # sweep_state is recreated by the migrations and submit_attempts only matters for an hour, so neither is saved.
           {
-            docker run --rm postgres:17 pg_dump "$DB_URL" --schema=public --no-owner --no-privileges
-            # sign-in accounts, so a restore keeps every user's id; skipped with a warning if not readable
-            docker run --rm postgres:17 pg_dump "$DB_URL" --data-only --table=auth.users --table=auth.identities --no-owner \
-              || echo "-- auth tables not included"
+            docker run --rm postgres:17 pg_dump "$DB_URL" --data-only --table=auth.users --table=auth.identities --no-owner
+            docker run --rm postgres:17 pg_dump "$DB_URL" --data-only --schema=public --no-owner \
+              --exclude-table-data=public.sweep_state --exclude-table-data=public.submit_attempts
           } | gzip -9 | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$PASSPHRASE" -o "$F"
           ls -l "$F"
           [ $(stat -c %s "$F") -gt 1000 ] || { echo "::error::The backup is suspiciously small."; exit 1; }
