@@ -102,8 +102,9 @@ Deno.serve(handler(async (req) => {
           if (u?.login && u.login !== p.github_login) await db.from("participants").update({ github_login: u.login }).eq("user_id", p.user_id);
         }
         if (overflow.length) console.warn("over 100 PRs in February, the rest must be submitted by hand:", overflow.map((p) => p.github_login));
-        // GitLab: only participants who linked GitLab, and only with a token
-        if (Deno.env.get("GITLAB_TOKEN")) {
+        // GitLab: only participants who linked GitLab. gitlab.com answers this without a token (500 requests a minute);
+        // GITLAB_TOKEN, if set, is used for a higher limit
+        {
           for (const p of people.filter((x) => x.gitlab_id)) {
             const mrs = await gl(`/merge_requests?scope=all&state=merged&author_id=${p.gitlab_id}&created_after=2027-01-31T18:30:00Z&created_before=2027-02-28T18:29:59Z&per_page=100`).catch(() => null);
             for (const mr of mrs ?? []) {

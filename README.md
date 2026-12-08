@@ -309,7 +309,7 @@ The countdown, the registration status line and the "Now" marker on the timeline
 
 Copy `.env.example` to `.env`, fill it in and run `supabase secrets set --env-file supabase/functions/.env`. Key values:
 - `GITHUB_TOKEN`: a fine-grained token with read-only access to public repositories. Detection and scoring need it until the GitHub App exists.
-- `GITLAB_TOKEN`: `read_api` on gitlab.com.
+- `GITLAB_TOKEN`: optional, `read_api` on gitlab.com. GitLab detection works without it; a token only raises GitLab’s rate limit.
 - `CRON_SECRET`: shared with the schedule (also stored in Vault as `awoc_cron_secret`).
 - `GITHUB_APP_*`: sponsor track only.
 - `DISCORD_*`: optional, for roles and leaderboard posts.
