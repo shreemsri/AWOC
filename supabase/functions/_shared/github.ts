@@ -37,12 +37,15 @@ export async function gh(path: string, token?: string) {
 export async function ghGraphql(query: string): Promise<{ data: any; errors?: any[]; remaining: number | null }> {
   const token = await ghToken();
   if (!token) throw new HttpError(500, "GitHub GraphQL needs GITHUB_TOKEN or the GitHub App");
+  // GitHub stops a GraphQL request after about 10 seconds and answers 502; a hung connection is cut at 20.
+  // Both come back as 504 so detection can retry with fewer participants; other failures (bad token, rate limit) stay 502.
   const r = await fetch("https://api.github.com/graphql", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "User-Agent": "awoc-tracker" },
     body: JSON.stringify({ query }),
-  });
-  if (!r.ok) throw new HttpError(502, `GitHub GraphQL answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    signal: AbortSignal.timeout(20_000),
+  }).catch((e) => { throw new HttpError(504, `GitHub GraphQL did not answer: ${e instanceof Error ? e.message : e}`); });
+  if (!r.ok) throw new HttpError(r.status >= 500 ? 504 : 502, `GitHub GraphQL answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const body = await r.json();
   const remaining = Number(r.headers.get("x-ratelimit-remaining") ?? body?.data?.rateLimit?.remaining ?? NaN);
   return { data: body.data, errors: body.errors, remaining: Number.isFinite(remaining) ? remaining : null };

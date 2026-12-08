@@ -38,7 +38,7 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
    supabase functions deploy
    ```
 
-6. **The sweep (done).** `supabase db push` schedules it every 10 minutes (migration `20261208000100_schedule.sql`); it reads its secret from Vault (`awoc_cron_secret`, the same value as `CRON_SECRET`). Each run frees expired `/assign` claims and finds participants' merged Track B PRs automatically (25 participants per GitHub request, about 2,400 an hour). Once an hour it catches missed Track A merges, refreshes flags and approves clean contributions; at 23:00 IST it publishes the leaderboard. Every run stops after 100 seconds, inside Supabase's limit.
+6. **The sweep (done).** `supabase db push` schedules it every 10 minutes (migration `20261208000100_schedule.sql`); it reads its secret from Vault (`awoc_cron_secret`, the same value as `CRON_SECRET`). Each run frees expired `/assign` claims and finds participants' merged Track B PRs automatically (25 participants per GitHub request, 1 point each, measured; about 2,400 an hour). If GitHub times out on a batch, it is split and retried down to one person; anyone who still times out alone is skipped until the next pass, so one heavy account never blocks the rest. Once an hour it catches missed Track A merges, refreshes flags and approves clean contributions; at 23:00 IST it publishes the leaderboard. Every run stops after 100 seconds, inside Supabase's limit.
 
 7. **Staff roles.** Invite each mentor or organiser by GitHub username, before or after they sign in; they get the role on their next sign-in at `/login#admin`:
    `insert into staff_invites (login, role, name) values ('github-username', 'mentor', 'Name');`

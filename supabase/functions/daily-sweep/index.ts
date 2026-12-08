@@ -10,7 +10,7 @@ import { gh, ghApp, ghGraphql } from "../_shared/github.ts";
 import { gl } from "../_shared/gitlab.ts";
 import { inWindow, WINDOW } from "../_shared/rules.ts";
 import { recordTrackA } from "../_shared/tracka.ts";
-import { DETECT_BATCH, detectQuery, pickCandidates } from "../_shared/detect.ts";
+import { DETECT_BATCH, fetchDetect, pickCandidates } from "../_shared/detect.ts";
 import { examineTrackB } from "../_shared/trackb.ts";
 import { publishAndAnnounce } from "../_shared/publishing.ts";
 
@@ -70,10 +70,14 @@ Deno.serve(handler(async (req) => {
         const { data: people } = await q;
         if (!people?.length) { cursor = null; await db.from("sweep_state").update({ last_detect: new Date().toISOString() }).eq("id", 1); break; }
 
-        const res = await ghGraphql(detectQuery(people));
-        remaining = res.remaining ?? res.data?.rateLimit?.remaining ?? remaining;
+        const res = await fetchDetect(people, ghGraphql, timeLeft);
+        remaining = res.remaining ?? remaining;
+        if (res.skipped.length) {
+          out.skipped = ((out.skipped as number) ?? 0) + res.skipped.length;
+          console.warn("GitHub timed out on these even alone; retried next pass:", res.skipped.map((p) => p.github_login));
+        }
         const { data: known } = await db.from("contributions").select("url").in("user_id", people.map((p) => p.user_id));
-        const { candidates, renamed, overflow } = pickCandidates(res.data, people, ghOwners, tracked, new Set((known ?? []).map((k) => k.url)));
+        const { candidates, renamed, overflow } = pickCandidates(res.data, res.people, ghOwners, tracked, new Set((known ?? []).map((k) => k.url)));
         const byId = new Map(people.map((p) => [p.user_id, p]));
         for (const c of candidates) {
           if (timeLeft() < 10_000) break;
