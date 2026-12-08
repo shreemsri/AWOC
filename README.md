@@ -242,7 +242,7 @@ Until the end of 4 Mar, every merged GitHub contribution is re-checked for rever
 ### Reliability
 
 - Each sweep run stops after 100 seconds, inside Supabase's limit. A batch that times out is split and retried down to one person, so one heavy account never blocks the rest.
-- `.github/workflows/backup.yml` runs daily at 03:00 IST. It runs a health check (GitHub emails the owner if it fails), which also stops the free Supabase project pausing, and makes an encrypted 14-day backup once the repository secrets `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE` are set.
+- `.github/workflows/backup.yml` runs daily at 03:00 IST. It runs a health check (GitHub emails the owner if it fails), which also stops the free Supabase project pausing, and makes an encrypted 14-day backup once the repository secrets `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE` are set. GitHub pauses scheduled workflows in a public repo after 60 days with no commits, so when the repo has been quiet for 40 days the same workflow commits a one-line `.github/heartbeat` file to keep the schedule running.
 - `/admin` shows when the sweep last ran, the GitHub budget left, the queue size and the last error.
 
 ---
