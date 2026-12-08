@@ -1,4 +1,4 @@
-// The rulebook in code. Keep in step with points_b() in the database (migration 20261208000500).
+// The rulebook in code. Keep in step with points_b() in the database (latest in migration 20261208000600_star_tiers.sql).
 
 // IST dates. A contribution counts if it is opened 1–28 Feb and merged by 3 Mar (3-day grace period).
 export const WINDOW = {
