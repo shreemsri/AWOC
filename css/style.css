@@ -315,3 +315,13 @@ details p { padding-bottom: 18px; margin: 0; animation: rise .4s both; }
   summary { font-size: 20px; }
   .panel { border-radius: 24px; }
 }
+
+/* ---------- organising team logos (ABESEC ACM and ACM-W chapters) ---------- */
+/* the logos are JPEGs on white, so they sit on small white tiles */
+.org-logos { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.org-logos a { display: block; padding: 5px 8px; border-radius: 10px; background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.28); transition: transform .2s ease; }
+.org-logos a:hover, .org-logos a:focus-visible { transform: translateY(-2px); }
+.org-logos img { display: block; height: clamp(34px, 3.2vw, 46px); width: auto; }
+.org-label { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.75); }
+.foot .org-logos { margin-bottom: 16px; }
+.foot .org-logos img { height: 40px; }
