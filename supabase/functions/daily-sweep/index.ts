@@ -1,98 +1,153 @@
-// The sweep. Scheduled hourly (see BACKEND.md); each run:
-//  1. frees /assign claims that passed 48 hours without a PR
-//  2. catches merged Track A PRs the webhook missed
-//  3. checks the next batch of participants for eligible Track B PRs they haven't submitted, and reminds them
-//  4. refreshes the warning flags mentors see
-// Hourly batches of 25 cover 600 participants a day while staying under GitHub's search limit (30 a minute).
-import { admin, handler, HttpError, json, sleep } from "../_shared/util.ts";
-import { gh, ghApp } from "../_shared/github.ts";
+// The sweep. pg_cron calls it every 10 minutes (migration 20261208000100_schedule.sql). Each run:
+//  1. frees /assign claims that passed 48 hours without a PR                      (every run)
+//  2. finds participants' merged Track B PRs automatically and records them        (every run, during the coding period)
+//     25 participants per GitHub request, up to 16 requests a run: about 2,400 participants an hour
+//  3. catches merged Track A PRs the webhook missed, refreshes flags, auto-approves (once an hour)
+//  4. publishes the leaderboard and posts it to Discord                            (once a night, 23:00 IST)
+// Every run stops starting new work after BUDGET_MS, well inside Supabase's 150-second limit.
+import { admin, handler, HttpError, json } from "../_shared/util.ts";
+import { gh, ghApp, ghGraphql } from "../_shared/github.ts";
 import { gl } from "../_shared/gitlab.ts";
-import { inWindow, WINDOW, WINDOW_UTC } from "../_shared/rules.ts";
+import { inWindow, WINDOW } from "../_shared/rules.ts";
 import { recordTrackA } from "../_shared/tracka.ts";
+import { DETECT_BATCH, detectQuery, pickCandidates } from "../_shared/detect.ts";
+import { examineTrackB } from "../_shared/trackb.ts";
+import { publishAndAnnounce } from "../_shared/publishing.ts";
 
-const BATCH = 25;
+const BUDGET_MS = 100_000;
+const MAX_BATCHES = 16;
+const DISPUTES_CLOSE = Date.parse("2027-03-07T23:59:59+05:30");
+const istNow = () => new Date(Date.now() + 5.5 * 3600e3);       // fields read with getUTC* give IST
+const istDay = (t: number) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
 
 Deno.serve(handler(async (req) => {
   if (req.headers.get("x-cron-secret") !== Deno.env.get("CRON_SECRET") || !Deno.env.get("CRON_SECRET")) throw new HttpError(401, "Not allowed");
+  const started = Date.now();
+  const timeLeft = () => BUDGET_MS - (Date.now() - started);
   const db = admin();
-  const app = ghApp();
-  const out = { released: 0, trackA: 0, reminders: 0, checked: 0 };
+  const hasApp = !!Deno.env.get("GITHUB_APP_ID") && !!Deno.env.get("GITHUB_APP_PRIVATE_KEY");
+  const out: Record<string, unknown> = { released: 0, trackA: 0, detected: 0, checked: 0, autoApproved: 0 };
+  const errors: string[] = [];
+  const attempt = async (what: string, fn: () => Promise<void>) => {
+    try { await fn(); } catch (e) { console.error(what, e); errors.push(`${what}: ${e instanceof Error ? e.message : e}`); }
+  };
+  const { data: state } = await db.from("sweep_state").select("*").eq("id", 1).single();
   const now = Date.now();
+  const hourly = new Date().getUTCMinutes() < 10;
 
   // 1. free expired claims
-  const { data: expired } = await db.from("issue_claims").select("*").is("released_at", null).is("pr_url", null).lt("expires_at", new Date().toISOString());
-  for (const c of expired ?? []) {
-    const { data: repo } = await db.from("tracked_repos").select("installation_id").eq("full_name", c.repo).maybeSingle();
-    if (repo) {
-      const octokit = await app.getInstallationOctokit(repo.installation_id);
-      const [owner, name] = c.repo.split("/");
-      await octokit.request("DELETE /repos/{owner}/{repo}/issues/{issue_number}/assignees", { owner, repo: name, issue_number: c.issue_number, assignees: [c.github_login] }).catch(() => {});
-      await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", { owner, repo: name, issue_number: c.issue_number,
-        body: `No pull request from @${c.github_login} within 48 hours, so this issue is free again. Comment \`/assign\` to claim it.` }).catch(() => {});
+  await attempt("claims", async () => {
+    const { data: expired } = await db.from("issue_claims").select("*").is("released_at", null).is("pr_url", null).lt("expires_at", new Date().toISOString());
+    for (const c of expired ?? []) {
+      const { data: repo } = await db.from("tracked_repos").select("installation_id").eq("full_name", c.repo).maybeSingle();
+      if (repo && hasApp) {
+        const octokit = await ghApp().getInstallationOctokit(repo.installation_id);
+        const [owner, name] = c.repo.split("/");
+        await octokit.request("DELETE /repos/{owner}/{repo}/issues/{issue_number}/assignees", { owner, repo: name, issue_number: c.issue_number, assignees: [c.github_login] }).catch(() => {});
+        await octokit.request("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", { owner, repo: name, issue_number: c.issue_number,
+          body: `No pull request from @${c.github_login} within 48 hours, so this issue is free again. Comment \`/assign\` to claim it.` }).catch(() => {});
+      }
+      await db.from("issue_claims").update({ released_at: new Date().toISOString() }).eq("id", c.id);
+      (out.released as number)++;
     }
-    await db.from("issue_claims").update({ released_at: new Date().toISOString() }).eq("id", c.id);
-    out.released++;
-  }
+  });
 
-  if (now < WINDOW.opens || now > WINDOW.freeze + 86400e3) return json({ ...out, note: "Outside the coding period: only claims were checked." });
+  // 2. automatic Track B detection, until the freeze
+  let cursor: string | null = state?.cursor_user ?? null;
+  let remaining: number | null = state?.gh_remaining ?? null;
+  if (now >= WINDOW.opens && now < WINDOW.freeze) {
+    await attempt("detect", async () => {
+      const [{ data: orgRows }, { data: repos }] = await Promise.all([
+        db.from("orgs").select("github_owners,gitlab_owners"), db.from("tracked_repos").select("full_name")]);
+      const ghOwners = new Set((orgRows ?? []).flatMap((o) => o.github_owners));
+      const glOwners = new Set((orgRows ?? []).flatMap((o) => o.gitlab_owners));
+      const tracked = new Set((repos ?? []).map((r) => r.full_name));
+      for (let b = 0; b < MAX_BATCHES && timeLeft() > 20_000; b++) {
+        if (remaining !== null && remaining < 500) { errors.push("detect: paused, GitHub budget below 500 for this hour"); break; }
+        let q = db.from("participants").select("user_id,github_id,github_login,gitlab_id,unstop_id,unstop_claimed")
+          .or("unstop_id.not.is.null,unstop_claimed.not.is.null").order("user_id").limit(DETECT_BATCH);
+        if (cursor) q = q.gt("user_id", cursor);
+        const { data: people } = await q;
+        if (!people?.length) { cursor = null; await db.from("sweep_state").update({ last_detect: new Date().toISOString() }).eq("id", 1); break; }
 
-  // 2. Track A catch-up, repo by repo
-  const { data: repos } = await db.from("tracked_repos").select("*").eq("active", true);
-  for (const r of repos ?? []) {
-    const octokit = await app.getInstallationOctokit(r.installation_id);
-    const [owner, name] = r.full_name.split("/");
-    for (let page = 1; page <= 5; page++) {
-      const { data: prs } = await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, state: "closed", sort: "updated", direction: "desc", per_page: 100, page });
-      for (const pr of prs as any[]) {
-        if (pr.merged_at && inWindow(pr.created_at) && inWindow(pr.merged_at)) {
-          const { data: full } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo: name, pull_number: pr.number });
-          if ((await recordTrackA(db, octokit, full, "sweep")) === "recorded") out.trackA++;
+        const res = await ghGraphql(detectQuery(people));
+        remaining = res.remaining ?? res.data?.rateLimit?.remaining ?? remaining;
+        const { data: known } = await db.from("contributions").select("url").in("user_id", people.map((p) => p.user_id));
+        const { candidates, renamed, overflow } = pickCandidates(res.data, people, ghOwners, tracked, new Set((known ?? []).map((k) => k.url)));
+        const byId = new Map(people.map((p) => [p.user_id, p]));
+        for (const c of candidates) {
+          if (timeLeft() < 10_000) break;
+          const r = await examineTrackB(db, byId.get(c.user_id)!, c.url, { source: "sweep" }).catch((e) => {
+            if (!(e instanceof HttpError && e.status < 500)) console.error("detect", c.url, e);
+            return null;
+          });
+          if (r?.ok) (out.detected as number)++;
         }
+        // usernames change: refresh from the numeric id so the next lookup finds them
+        for (const p of renamed) {
+          const u = await gh(`/user/${p.github_id}`).catch(() => null);
+          if (u?.login && u.login !== p.github_login) await db.from("participants").update({ github_login: u.login }).eq("user_id", p.user_id);
+        }
+        if (overflow.length) console.warn("over 100 PRs in February, the rest must be submitted by hand:", overflow.map((p) => p.github_login));
+        // GitLab: only participants who linked GitLab, and only with a token
+        if (Deno.env.get("GITLAB_TOKEN")) {
+          for (const p of people.filter((x) => x.gitlab_id)) {
+            const mrs = await gl(`/merge_requests?scope=all&state=merged&author_id=${p.gitlab_id}&created_after=2027-01-31T18:30:00Z&created_before=2027-02-28T18:29:59Z&per_page=100`).catch(() => null);
+            for (const mr of mrs ?? []) {
+              const path = mr.web_url.replace("https://gitlab.com/", "").split("/-/")[0].toLowerCase();
+              if (!inWindow(mr.merged_at) || !glOwners.has(path.split("/")[0]) || (known ?? []).some((k) => k.url === mr.web_url)) continue;
+              const r = await examineTrackB(db, p, mr.web_url, { source: "sweep" }).catch(() => null);
+              if (r?.ok) (out.detected as number)++;
+            }
+          }
+        }
+        out.checked = (out.checked as number) + people.length;
+        cursor = people.at(-1)!.user_id;
+        if (people.length < DETECT_BATCH) { cursor = null; await db.from("sweep_state").update({ last_detect: new Date().toISOString() }).eq("id", 1); break; }
       }
-      if ((prs as any[]).length < 100 || Date.parse((prs as any[]).at(-1).updated_at) < WINDOW.opens) break;
-    }
+    });
   }
 
-  // 3. Track B reminders for the next batch of participants
-  const { data: state } = await db.from("sweep_state").select("*").eq("id", 1).single();
-  let q = db.from("participants").select("user_id,github_login,gitlab_id").not("unstop_id", "is", null).order("user_id").limit(BATCH);
-  if (state?.cursor_user) q = q.gt("user_id", state.cursor_user);
-  const { data: batch } = await q;
-  const { data: orgRows } = await db.from("orgs").select("github_owners,gitlab_owners");
-  const ghOwners = new Set((orgRows ?? []).flatMap((o) => o.github_owners));
-  const glOwners = new Set((orgRows ?? []).flatMap((o) => o.gitlab_owners));
-  const tracked = new Set((repos ?? []).map((r) => r.full_name));
-
-  const remind = async (userId: string, url: string, repo: string) => {
-    const { data: known } = await db.from("contributions").select("id").eq("url", url).maybeSingle();
-    if (known) return;
-    const { error } = await db.from("notices").insert({ user_id: userId, kind: "unsubmitted_track_b", url,
-      message: `Your merged PR in ${repo} looks eligible for Track B but isn't submitted yet.` });
-    if (!error) out.reminders++;
-  };
-
-  for (const p of batch ?? []) {
-    out.checked++;
-    const query = encodeURIComponent(`type:pr is:merged author:${p.github_login} created:${WINDOW_UTC} merged:${WINDOW_UTC}`);
-    const res = await gh(`/search/issues?q=${query}&per_page=100`).catch((e) => { console.error(e); return null; });
-    for (const it of res?.items ?? []) {
-      const repo = it.repository_url.replace("https://api.github.com/repos/", "").toLowerCase();
-      if (ghOwners.has(repo.split("/")[0]) && !tracked.has(repo)) await remind(p.user_id, it.html_url, repo);
+  // 3. hourly, from the coding period until disputes close
+  if (hourly && now >= WINDOW.opens && now <= DISPUTES_CLOSE) {
+    if (hasApp && now < WINDOW.freeze + 86400e3) {
+      await attempt("trackA", async () => {
+        const app = ghApp();
+        const { data: repos } = await db.from("tracked_repos").select("*").eq("active", true);
+        for (const r of repos ?? []) {
+          if (timeLeft() < 15_000) break;
+          const octokit = await app.getInstallationOctokit(r.installation_id);
+          const [owner, name] = r.full_name.split("/");
+          for (let page = 1; page <= 5; page++) {
+            const { data: prs } = await octokit.request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, state: "closed", sort: "updated", direction: "desc", per_page: 100, page });
+            for (const pr of prs as any[]) {
+              if (pr.merged_at && inWindow(pr.created_at) && inWindow(pr.merged_at)) {
+                const { data: full } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo: name, pull_number: pr.number });
+                if ((await recordTrackA(db, octokit, full, "sweep")) === "recorded") (out.trackA as number)++;
+              }
+            }
+            if ((prs as any[]).length < 100 || Date.parse((prs as any[]).at(-1).updated_at) < WINDOW.opens) break;
+          }
+        }
+      });
     }
-    if (p.gitlab_id && Deno.env.get("GITLAB_TOKEN")) {
-      const mrs = await gl(`/merge_requests?scope=all&state=merged&author_id=${p.gitlab_id}&created_after=2027-01-31T18:30:00Z&created_before=2027-02-28T18:29:59Z&per_page=100`).catch(() => null);
-      for (const mr of mrs ?? []) {
-        if (!inWindow(mr.merged_at)) continue;
-        const path = mr.web_url.replace("https://gitlab.com/", "").split("/-/")[0].toLowerCase();
-        if (glOwners.has(path.split("/")[0])) await remind(p.user_id, mr.web_url, path);
-      }
-    }
-    await sleep(2100);
+    await attempt("autoApprove", async () => {
+      const { data, error } = await db.rpc("auto_approve");
+      if (error) throw error;
+      out.autoApproved = data;
+    });
   }
-  const done = (batch ?? []).length < BATCH;
-  await db.from("sweep_state").update({ cursor_user: done ? null : batch!.at(-1)!.user_id, last_run: new Date().toISOString() }).eq("id", 1);
 
-  // 4. flags
-  await db.rpc("refresh_flags");
-  return json(out);
+  // 4. nightly publish at 23:00 IST, once a day, from the start of coding until disputes close
+  const ist = istNow();
+  if (now >= WINDOW.opens && now <= DISPUTES_CLOSE + 3600e3 && ist.getUTCHours() >= 23
+      && (!state?.last_publish || istDay(Date.parse(state.last_publish)) !== istDay(now))) {
+    await attempt("publish", async () => { out.published = await publishAndAnnounce(db, null); });
+  }
+
+  await db.from("sweep_state").update({
+    cursor_user: cursor, last_run: new Date().toISOString(), gh_remaining: remaining,
+    ...(errors.length ? { last_error: errors.join(" | ").slice(0, 1000), last_error_at: new Date().toISOString() } : {}),
+  }).eq("id", 1);
+  return json({ ...out, errors, ms: Date.now() - started });
 }));

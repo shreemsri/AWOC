@@ -6,13 +6,16 @@ import { LABEL_LEVEL } from "../_shared/rules.ts";
 import { recordTrackA } from "../_shared/tracka.ts";
 
 const db = admin();
-const app = ghApp();
+const configured = !!Deno.env.get("GITHUB_APP_ID") && !!Deno.env.get("GITHUB_APP_PRIVATE_KEY") && !!Deno.env.get("GITHUB_WEBHOOK_SECRET");
+// Supabase keeps the function alive for work handed to waitUntil after the response is sent
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
 async function isTracked(fullName: string) {
   const { data } = await db.from("tracked_repos").select("active").eq("full_name", fullName.toLowerCase()).maybeSingle();
   return !!data?.active;
 }
 
+function register(app: ReturnType<typeof ghApp>) {
 // ---- repos join and leave Track A when the App is installed or removed ----
 async function track(installationId: number, repos: any[] = [], active = true) {
   for (const r of repos) {
@@ -38,8 +41,8 @@ app.webhooks.on("issue_comment.created", async ({ octokit, payload }) => {
   const labels = issue.labels.map((l: any) => (typeof l === "string" ? l : l.name).toLowerCase());
   if (!labels.some((l: string) => l in LABEL_LEVEL)) return reply(`@${who} this issue isn't labelled \`easy\` or \`hard\` yet, so it isn't an AWoC issue. Pick one that is, or ask a mentor.`);
 
-  const { data: p } = await db.from("participants").select("unstop_id").eq("github_id", author.id).maybeSingle();
-  if (!p?.unstop_id) return reply(`@${who} sign in at ${SITE()}/login with GitHub and link your Unstop registration first, then comment \`/assign\` again.`);
+  const { data: p } = await db.from("participants").select("unstop_id,unstop_claimed").eq("github_id", author.id).maybeSingle();
+  if (!p?.unstop_id && !p?.unstop_claimed) return reply(`@${who} sign in at ${SITE()}/login with GitHub and link your Unstop registration first, then comment \`/assign\` again.`);
 
   const fullName = repository.full_name.toLowerCase();
   const { data: active } = await db.from("issue_claims").select("github_id,github_login,expires_at").eq("repo", fullName)
@@ -75,20 +78,25 @@ app.webhooks.on("pull_request.closed", async ({ octokit, payload }) => {
   console.log(payload.pull_request.html_url, await recordTrackA(db, octokit, payload.pull_request, "webhook"));
 });
 
+}
+
+let app: ReturnType<typeof ghApp> | null = null;
+
+// GitHub gives a webhook 10 seconds and doesn't retry, so: check the signature, answer at once,
+// and do the work in the background. Missed or failed deliveries are caught by the hourly Track A sweep.
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("AWoC GitHub App webhook", { status: 200 });
+  if (!configured) return new Response("GitHub App not configured yet", { status: 503 });
+  if (!app) { app = ghApp(); register(app); }
   const payload = await req.text();
-  try {
-    await app.webhooks.verifyAndReceive({
-      id: req.headers.get("x-github-delivery") ?? "",
-      name: (req.headers.get("x-github-event") ?? "") as any,
-      signature: req.headers.get("x-hub-signature-256") ?? "",
-      payload,
-    });
-    return new Response("ok");
-  } catch (e) {
-    const bad = /signature/i.test(String(e));
-    if (!bad) console.error(e);
-    return new Response(bad ? "bad signature" : "error", { status: bad ? 401 : 500 });
-  }
+  const ok = await app.webhooks.verify(payload, req.headers.get("x-hub-signature-256") ?? "").catch(() => false);
+  if (!ok) return new Response("bad signature", { status: 401 });
+  const work = app.webhooks.receive({
+    id: req.headers.get("x-github-delivery") ?? "",
+    name: (req.headers.get("x-github-event") ?? "") as any,
+    payload: JSON.parse(payload),
+  }).catch((e) => console.error("webhook", e))
+    .then(() => db.from("sweep_state").update({ last_webhook: new Date().toISOString() }).eq("id", 1));
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work); else await work;
+  return new Response("ok", { status: 202 });
 });

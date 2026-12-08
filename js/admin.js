@@ -5,10 +5,10 @@ import { sb, configured, $, $$, esc, ist, short, say, call, header } from './app
 const POINTS_B = [[5, 10, 18], [8, 15, 25], [12, 22, 35]];
 const OUTCOME = { approve: 'Approved', approve_hand_applied: 'Approved (hand-applied)', reject: 'Rejected', bad_faith: 'Bad faith', reopen: 'Reopened' };
 const FLAG = { no_linked_issue: 'No linked issue', issue_not_labelled: 'Issue not labelled', tiny_diff: 'Tiny diff', many_prs_one_repo_day: 'Many PRs to one repo in a day',
-  similar_diff: 'Diff looks like another participant’s', applied_by_maintainer: 'Applied by maintainer', repo_is_a_fork: 'Repo is a fork', issue_claimed_by_someone_else: 'Issue was claimed by someone else' };
+  similar_diff: 'Diff looks like another participant’s', applied_by_maintainer: 'Applied by maintainer', repo_is_a_fork: 'Repo is a fork', issue_claimed_by_someone_else: 'Issue was claimed by someone else', self_merged: 'Merged by the author themselves' };
 let me, staff = {}, lead = false;
 
-const name = id => staff[id]?.name || 'a mentor';
+const name = id => id ? (staff[id]?.name || 'a mentor') : 'Automatic';
 
 /* ---------- review queue ---------- */
 function levelOptions(c) {
@@ -20,7 +20,7 @@ function card(c) {
   const first = c.stage === 'awaiting_second' ? (c.decisions || []).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] : null;
   const lvl = c.level || c.suggested_level;
   return `<article class="card-r ${flags.length || first ? 'flagged' : ''}" data-id="${c.id}" data-user="${c.user_id}">
-    <div class="row"><span class="chip">Track ${c.track}</span>${flags.map(f => `<span class="chip warn">${esc(FLAG[f] || f)}</span>`).join('')}</div>
+    <div class="row"><span class="chip">Track ${c.track}</span>${c.source === 'sweep' ? '<span class="chip">Found automatically</span>' : ''}${c.sampled && !flags.length && c.stage === 'awaiting_review' ? '<span class="chip">Spot-check</span>' : ''}${flags.map(f => `<span class="chip warn">${esc(FLAG[f] || f)}</span>`).join('')}</div>
     <h3 style="margin-top:8px"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title || short(c.url))}</a></h3>
     <div class="facts-r">
       <span>${esc(c.repo)}</span><span>by <a href="https://github.com/${esc(c.participants?.github_login)}" target="_blank" rel="noopener">@${esc(c.participants?.github_login)}</a></span>
@@ -93,15 +93,73 @@ async function loadImport() {
   $('#csvBtn').disabled = !lead;
   if (!lead) say($('#csvOut'), 'Only a mentor lead or organiser can import.', 'warn');
 }
-$('#csvBtn').addEventListener('click', async () => {
+// CSV parsing happens here in the browser, so the server function stays fast and gets only clean rows
+export function parseCsv(text) {
+  const rows = []; let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); cell = '';
+      if (row.some(c => c.trim())) rows.push(row);
+      row = [];
+    } else cell += ch;
+  }
+  row.push(cell); if (row.some(c => c.trim())) rows.push(row);
+  return rows;
+}
+export const guessColumn = (header, ...patterns) => { for (const re of patterns) { const i = header.findIndex(h => re.test(h.trim())); if (i >= 0) return i; } return -1; };
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let csv = null;
+function csvRows() {
+  const [iId, iEmail, iName, iCollege] = ['#colId', '#colEmail', '#colName', '#colCollege'].map(s => Number($(s).value));
+  const good = [], bad = [];
+  for (const r of csv.slice(1)) {
+    const row = { unstop_id: (r[iId] ?? '').trim(), email: (r[iEmail] ?? '').trim().toLowerCase(),
+      name: iName >= 0 ? (r[iName] ?? '').trim() || null : null, college: iCollege >= 0 ? (r[iCollege] ?? '').trim() || null : null,
+      raw: Object.fromEntries(csv[0].map((h, k) => [h, r[k] ?? ''])) };
+    (row.unstop_id && EMAIL.test(row.email) ? good : bad).push(row);
+  }
+  return { good, bad };
+}
+function preview() {
+  const { good, bad } = csvRows();
+  $('#csvSummary').textContent = `${good.length} rows ready to import` + (bad.length ? `, ${bad.length} skipped because the ID or email is missing or invalid.` : '.') + ' First 5 shown:';
+  $('#csvRows').innerHTML = good.slice(0, 5).map(r => `<tr><td class="mono">${esc(r.unstop_id)}</td><td>${esc(r.email)}</td><td>${esc(r.name || '')}</td><td>${esc(r.college || '')}</td></tr>`).join('');
+  $('#csvBtn').disabled = !lead || !good.length;
+}
+$('#csvRead').addEventListener('click', async () => {
   const file = $('#csvFile').files[0];
   if (!file) return say($('#csvOut'), 'Choose the CSV exported from Unstop first.', 'warn');
-  say($('#csvOut'), 'Importing…');
+  csv = parseCsv((await file.text()).replace(/^\uFEFF/, ''));
+  if (csv.length < 2) { $('#csvPreview').classList.add('hide'); return say($('#csvOut'), 'That file has no rows.', 'err'); }
+  const h = csv[0];
+  const guesses = {
+    '#colId': guessColumn(h, /^(unstop|registration|reg\.?|participant|candidate|user)\s*(id|no\.?|number)$/i, /registration.*id/i, /^id$/i),
+    '#colEmail': guessColumn(h, /^e-?mail/i, /e-?mail/i),
+    '#colName': guessColumn(h, /^(full\s*)?name$/i, /name/i),
+    '#colCollege': guessColumn(h, /college|institute|university|organi[sz]ation/i),
+  };
+  for (const [sel, g] of Object.entries(guesses)) {
+    $(sel).innerHTML = (sel === '#colName' || sel === '#colCollege' ? '<option value="-1">(none)</option>' : '') + h.map((x, i) => `<option value="${i}" ${i === g ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    $(sel).onchange = preview;
+  }
+  $('#csvPreview').classList.remove('hide'); say($('#csvOut'), ''); preview();
+});
+$('#csvBtn').addEventListener('click', async () => {
+  const { good } = csvRows();
+  $('#csvBtn').disabled = true; say($('#csvOut'), `Importing ${good.length} rows…`);
   try {
-    const r = await call('unstop-import', { csv: await file.text() });
-    say($('#csvOut'), `Imported ${r.imported} registrations; ${r.newlyLinked} waiting participants linked. Columns used: ID “${esc(r.columns.id)}”, email “${esc(r.columns.email)}”.`, 'ok');
-    loadImport(); loadLinks();
-  } catch (e) { say($('#csvOut'), esc(e.message), 'err'); }
+    const r = await call('unstop-import', { rows: good });
+    say($('#csvOut'), `Imported ${r.imported} registrations${r.skipped ? ` (${r.skipped} skipped)` : ''}; ${r.newlyLinked} participants verified.`, 'ok');
+    $('#csvPreview').classList.add('hide'); loadImport(); loadLinks();
+  } catch (e) { say($('#csvOut'), esc(e.message), 'err'); $('#csvBtn').disabled = false; }
 });
 
 /* ---------- blocked links ---------- */
@@ -120,8 +178,8 @@ async function loadLinks() {
     const { error } = await sb.rpc('resolve_conflict', { conflict_id: Number(box.dataset.id), give: b.classList.contains('js-give') });
     if (error) box.querySelector('.js-out').textContent = error.message; else loadLinks();
   }));
-  const { data: w } = await sb.from('participants').select('github_login,email,created_at').is('unstop_id', null).order('created_at');
-  $('#waiting').innerHTML = w?.length ? w.map(p => `<tr><td>@${esc(p.github_login)}</td><td>${esc(p.email)}</td><td class="small">${ist(p.created_at)}</td></tr>`).join('') : '<tr><td colspan="3" class="small">Nobody is waiting.</td></tr>';
+  const { data: w } = await sb.from('participants').select('github_login,email,unstop_claimed,created_at').is('unstop_id', null).order('created_at');
+  $('#waiting').innerHTML = w?.length ? w.map(p => `<tr><td>@${esc(p.github_login)}</td><td>${esc(p.email)}</td><td class="mono">${esc(p.unstop_claimed || '—')}</td><td class="small">${ist(p.created_at)}</td></tr>`).join('') : '<tr><td colspan="4" class="small">Everyone is verified.</td></tr>';
 }
 
 /* ---------- disputes ---------- */
@@ -158,6 +216,27 @@ async function loadLog() {
     : '<tr><td colspan="6" class="small">No decisions yet.</td></tr>';
 }
 
+/* ---------- system health ---------- */
+const ago = t => { if (!t) return 'never'; const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+async function loadHealth() {
+  const { data: h, error } = await sb.rpc('health');
+  if (error || !h) { $('#healthGrid').innerHTML = `<p class="small">${esc(error?.message || 'No data')}</p>`; return; }
+  const sweepOk = h.last_sweep && Date.now() - Date.parse(h.last_sweep) < 30 * 60e3;
+  const errRecent = h.last_error_at && Date.now() - Date.parse(h.last_error_at) < 24 * 3600e3;
+  const item = (label, value, state) => `<div class="hitem ${state}"><span class="small">${label}</span><b>${value}</b></div>`;
+  $('#healthGrid').innerHTML = [
+    item('Background job', sweepOk ? `Running · ${ago(h.last_sweep)}` : `Not running · last ${ago(h.last_sweep)}`, sweepOk ? 'ok' : 'bad'),
+    item('Everyone checked for Track B PRs', ago(h.last_detect), ''),
+    item('Last GitHub event', ago(h.last_webhook), ''),
+    item('Leaderboard published', ago(h.last_publish), ''),
+    item('GitHub budget left this hour', h.github_remaining ?? '—', h.github_remaining != null && h.github_remaining < 500 ? 'bad' : ''),
+    item('Waiting for review', h.queue, ''),
+    item('Signed-in participants', h.participants, ''),
+    item('Last problem', errRecent ? `${ago(h.last_error_at)}: ${esc(h.last_error)}` : 'None in the last 24 h', errRecent ? 'bad' : 'ok'),
+  ].join('');
+  $('#healthWhen').textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+}
+
 /* ---------- start ---------- */
 async function main() {
   const session = await header();
@@ -175,6 +254,7 @@ async function main() {
     $$('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
     $$('[data-panel]').forEach(p => p.classList.toggle('hide', p.dataset.panel !== b.dataset.p));
   }));
+  loadHealth(); setInterval(loadHealth, 60e3);
   loadQueue(); loadPublish(); loadImport(); loadLinks(); loadDisputes(); loadLog();
 }
 main();

@@ -2,7 +2,24 @@
 import { App } from "npm:@octokit/app@15";
 import { env, HttpError } from "./util.ts";
 
-export async function gh(path: string, token = Deno.env.get("GITHUB_TOKEN")) {
+// Token for reading public GitHub data: GITHUB_TOKEN if set, otherwise a short-lived token from the AWoC
+// GitHub App (so once the App exists no separate token is needed). Without either, requests go unauthenticated.
+let appToken: { token: string; expires: number } | null = null;
+export async function ghToken(): Promise<string | undefined> {
+  const fixed = Deno.env.get("GITHUB_TOKEN");
+  if (fixed) return fixed;
+  if (!Deno.env.get("GITHUB_APP_ID") || !Deno.env.get("GITHUB_APP_PRIVATE_KEY")) return undefined;
+  if (appToken && appToken.expires > Date.now() + 5 * 60e3) return appToken.token;
+  const app = ghApp();
+  const { data: installs } = await app.octokit.request("GET /app/installations", { per_page: 1 });
+  if (!installs.length) return undefined;
+  const { data } = await app.octokit.request("POST /app/installations/{installation_id}/access_tokens", { installation_id: installs[0].id });
+  appToken = { token: data.token, expires: Date.parse(data.expires_at) };
+  return appToken.token;
+}
+
+export async function gh(path: string, token?: string) {
+  token ??= await ghToken();
   const r = await fetch(`https://api.github.com${path}`, {
     headers: {
       Accept: "application/vnd.github+json",
@@ -14,6 +31,21 @@ export async function gh(path: string, token = Deno.env.get("GITHUB_TOKEN")) {
   if (r.status === 404) return null;
   if (!r.ok) throw new HttpError(502, `GitHub answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return r.json();
+}
+
+// GraphQL with the same token. Returns data and GitHub's remaining hourly budget.
+export async function ghGraphql(query: string): Promise<{ data: any; errors?: any[]; remaining: number | null }> {
+  const token = await ghToken();
+  if (!token) throw new HttpError(500, "GitHub GraphQL needs GITHUB_TOKEN or the GitHub App");
+  const r = await fetch("https://api.github.com/graphql", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "User-Agent": "awoc-tracker" },
+    body: JSON.stringify({ query }),
+  });
+  if (!r.ok) throw new HttpError(502, `GitHub GraphQL answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const body = await r.json();
+  const remaining = Number(r.headers.get("x-ratelimit-remaining") ?? body?.data?.rateLimit?.remaining ?? NaN);
+  return { data: body.data, errors: body.errors, remaining: Number.isFinite(remaining) ? remaining : null };
 }
 
 let app: App | null = null;

@@ -54,9 +54,15 @@ Deno.serve(handler(async (req) => {
     const typed = typeof body.unstop_id === "string" ? body.unstop_id.trim() : "";
     let candidates: string[] = [];
     if (typed) {
+      if (typed.length > 64) throw new HttpError(400, "That doesn't look like an Unstop registration ID.");
       const { data: reg } = await db.from("unstop_registrations").select("unstop_id").eq("unstop_id", typed).maybeSingle();
-      if (!reg) message = "We can't find that Unstop ID yet. Registrations are imported once a day, so try again tomorrow, and check the ID on your Unstop registration.";
-      else candidates = [reg.unstop_id];
+      if (!reg) {
+        // not imported yet: keep it as unverified; the next import confirms it (rematch_unstop)
+        const saved = await db.from("participants").update({ unstop_claimed: typed, updated_at: new Date().toISOString() })
+          .eq("user_id", user.id).select().single();
+        if (!saved.error) p = saved.data;
+        message = "Saved. You can take part now and appear on the leaderboard as unverified until the organisers' next Unstop import confirms your ID (about once a week).";
+      } else candidates = [reg.unstop_id];
     } else if (p.emails.length) {
       const { data: regs } = await db.from("unstop_registrations").select("unstop_id").in("email", p.emails);
       candidates = (regs ?? []).map((r) => r.unstop_id);
@@ -64,7 +70,7 @@ Deno.serve(handler(async (req) => {
     for (const id of candidates) {
       const { data: holder } = await db.from("participants").select("user_id").eq("unstop_id", id).maybeSingle();
       if (!holder) {
-        const linked = await db.from("participants").update({ unstop_id: id }).eq("user_id", user.id).select().single();
+        const linked = await db.from("participants").update({ unstop_id: id, unstop_claimed: null }).eq("user_id", user.id).select().single();
         if (!linked.error) { p = linked.data; message = null; break; }
       } else if (holder.user_id !== user.id) {
         const { data: open } = await db.from("link_conflicts").select("id").eq("user_id", user.id).eq("unstop_id", id).is("resolved_at", null).maybeSingle();

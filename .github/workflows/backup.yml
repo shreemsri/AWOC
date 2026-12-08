@@ -1,0 +1,68 @@
+# Daily at 03:00 IST: checks the tracking system is healthy and backs up the database.
+#  - The health check fails if the background job hasn't run in the last hour, or if the database is unreachable.
+#    GitHub emails the repository owner when a scheduled run fails: that is the alert.
+#  - The check is also a real database read every day, which stops Supabase pausing the free project.
+#  - The backup is encrypted with BACKUP_PASSPHRASE before upload, because this repository is public.
+#    It is kept for 14 days as a workflow artifact. Repository secrets needed (Settings → Secrets → Actions):
+#      SUPABASE_DB_URL    the Session pooler connection string from Supabase (Connect → Session pooler), with the password
+#      BACKUP_PASSPHRASE  any long password; keep it somewhere safe, it's the only way to open a backup
+#    To restore: download the artifact, then
+#      gpg --decrypt awoc-<date>.sql.gz.gpg | gunzip | psql "<connection string>"
+name: Daily health check and backup
+
+on:
+  schedule:
+    - cron: "30 21 * * *"   # 21:30 UTC = 03:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health-and-backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Health check (also keeps the free project awake)
+        shell: bash
+        run: |
+          URL=$(grep -o 'https://[a-z0-9]*\.supabase\.co' js/config.js | head -1)
+          KEY=$(grep -o 'sb_publishable_[A-Za-z0-9_-]*' js/config.js | head -1)
+          H=$(curl -sf -X POST "$URL/rest/v1/rpc/health" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}') \
+            || { echo "::error::The database didn't answer. If Supabase paused the project, restore it from the dashboard."; exit 1; }
+          echo "$H"
+          LAST=$(echo "$H" | jq -r '.last_sweep // empty')
+          if [ -z "$LAST" ] || [ $(( $(date -u +%s) - $(date -u -d "$LAST" +%s) )) -gt 3600 ]; then
+            echo "::error::The background job hasn't run in the last hour (last run: ${LAST:-never}). Check Supabase → Integrations → Cron."
+            exit 1
+          fi
+
+      - name: Encrypted backup
+        shell: bash   # explicit: turns on pipefail, so a failed pg_dump fails the step
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "::warning::Backups are off: add the SUPABASE_DB_URL and BACKUP_PASSPHRASE repository secrets (see the top of this file)."
+            exit 0
+          fi
+          F="awoc-$(date -u +%Y-%m-%d).sql.gz.gpg"
+          {
+            docker run --rm postgres:17 pg_dump "$DB_URL" --schema=public --no-owner --no-privileges
+            # sign-in accounts, so a restore keeps every user's id; skipped with a warning if not readable
+            docker run --rm postgres:17 pg_dump "$DB_URL" --data-only --table=auth.users --table=auth.identities --no-owner \
+              || echo "-- auth tables not included"
+          } | gzip -9 | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$PASSPHRASE" -o "$F"
+          ls -l "$F"
+          [ $(stat -c %s "$F") -gt 1000 ] || { echo "::error::The backup is suspiciously small."; exit 1; }
+          echo "FILE=$F" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        if: env.FILE != ''
+        with:
+          name: ${{ env.FILE }}
+          path: ${{ env.FILE }}
+          retention-days: 14

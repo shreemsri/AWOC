@@ -1,4 +1,4 @@
-// /leaderboard: published totals per track. Public read; nothing here is live until a mentor lead publishes.
+// /leaderboard: published totals per track. Public read; it updates every night at 23:00 IST.
 import { sb, configured, $, $$, esc, ist, header } from './app.js';
 
 await header();
@@ -10,9 +10,9 @@ function show(t) {
   const list = data[t];
   rows.innerHTML = list.length ? list.map(r => `<tr>
       <td><span class="rank">${r.rank}</span></td>
-      <td><a href="https://github.com/${esc(r.login)}" target="_blank" rel="noopener">${r.avatar_url ? `<img src="${esc(r.avatar_url)}&s=56" alt="" loading="lazy">` : ''}${esc(r.name || r.login)}</a> <span class="small">@${esc(r.login)}</span></td>
+      <td><a href="https://github.com/${esc(r.login)}" target="_blank" rel="noopener">${r.avatar_url ? `<img src="${esc(r.avatar_url)}&s=56" alt="" loading="lazy">` : ''}${esc(r.name || r.login)}</a> <span class="small">@${esc(r.login)}</span>${r.verified === false ? ' <span class="chip warn unverified" title="Unstop registration not confirmed yet">Unverified</span>' : ''}</td>
       <td class="num">${r.approved}</td><td class="num"><b>${r.points}</b></td></tr>`).join('')
-    : `<tr><td colspan="4" class="small">${configured ? 'No approved contributions published yet. Standings appear after the first review pass in February.' : 'The leaderboard goes live during the coding period, 1–28 Feb 2027.'}</td></tr>`;
+    : `<tr><td colspan="4" class="small">${configured ? 'No approved contributions published yet. Standings appear after the first nightly update in February.' : 'The leaderboard goes live during the coding period, 1–28 Feb 2027.'}</td></tr>`;
   history.replaceState(null, '', t === 'B' ? '#track-b' : '#track-a');
 }
 $$('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.t)));

@@ -26,6 +26,7 @@ export async function recordTrackA(db: SupabaseClient, octokit: any, pr: any, so
   if (!issue) flags.push("no_linked_issue");
   else if (!label) flags.push("issue_not_labelled");
   if (lines < TINY_DIFF) flags.push("tiny_diff");
+  if (pr.merged_by && pr.merged_by.id === pr.user.id) flags.push("self_merged");
   if (issue) {
     const { data: claim } = await db.from("issue_claims").select("github_id").eq("repo", repo).eq("issue_number", issue.number)
       .order("claimed_at", { ascending: false }).limit(1).maybeSingle();

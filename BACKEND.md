@@ -38,13 +38,7 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
    supabase functions deploy
    ```
 
-6. **Hourly sweep.** In the SQL editor, enable the `pg_cron` and `pg_net` extensions, then:
-   ```sql
-   select cron.schedule('awoc-sweep', '15 * * * *', $$
-     select net.http_post(url := 'https://<project-ref>.supabase.co/functions/v1/daily-sweep',
-       headers := '{"Content-Type": "application/json", "x-cron-secret": "<CRON_SECRET>"}'::jsonb) $$);
-   ```
-   Each run frees expired `/assign` claims, catches missed Track A merges and checks 25 participants for unsubmitted Track B PRs. That covers 600 participants a day within GitHub's search limit.
+6. **The sweep (done).** `supabase db push` schedules it every 10 minutes (migration `20261208000100_schedule.sql`); it reads its secret from Vault (`awoc_cron_secret`, the same value as `CRON_SECRET`). Each run frees expired `/assign` claims and finds participants' merged Track B PRs automatically (25 participants per GitHub request, about 2,400 an hour). Once an hour it catches missed Track A merges, refreshes flags and approves clean contributions; at 23:00 IST it publishes the leaderboard. Every run stops after 100 seconds, inside Supabase's limit.
 
 7. **Staff roles.** Invite each mentor or organiser by GitHub username, before or after they sign in; they get the role on their next sign-in at `/login#admin`:
    `insert into staff_invites (login, role, name) values ('github-username', 'mentor', 'Name');`
@@ -53,6 +47,18 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 8. **Issues.** Label every Track A issue `easy` or `hard`. The bot ignores `/assign` on unlabelled issues.
 
 9. **Dry run (16–24 Jan).** Use club members on throwaway repos, and test every path: sign-in, Unstop matching, `/assign`, a Track B submission, a hand-applied change, a mentor decision, an L3 second approval, a publish, a dispute and a reopen.
+
+## Automation and stability (all free)
+
+| What | How |
+| --- | --- |
+| Track B detection | Every participant's merged February PRs to eligible orgs are found within about an hour and run through the same checks as a manual submission. Manual submission remains for hand-applied changes. |
+| Approval | Clean contributions (merged, no warning flags, not L3, not hand-applied, not in the random 10% spot-check) are approved at their suggested level 24 hours after merging and logged as “Automatic”. Everything else waits for a mentor. |
+| Publishing | Every night at 23:00 IST from 1 Feb to 7 Mar, with a Discord post. The Publish button still works. |
+| Unstop | Participants can type their ID and appear as unverified. Import the Unstop CSV on `/admin` about once a week and once before results; the page previews the rows and lets you pick columns. After 7 Mar only verified participants are ranked. |
+| Health | `/admin` shows when the job last ran, GitHub budget, queue size and the last error. |
+| Alerts, backups, no pausing | `.github/workflows/backup.yml` runs daily: a health check (GitHub emails you if it fails), which also keeps the free project awake, and an encrypted 14-day backup once the `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE` repository secrets are added. |
+| Webhook | Answers GitHub at once and works in the background; the hourly Track A catch-up covers anything missed. |
 
 ## Placeholders still to fill
 
@@ -65,7 +71,8 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 | Discord bot token, server ID, role IDs, #leaderboard webhook | `supabase/functions/.env` | The Discord server and its roles aren't set up yet | Tooling owner |
 | Mentors and organisers | `supabase/seed/staff.sql` | Mentor recruitment is still under way | Mentor coordinator |
 | 35 orgs marked "Being confirmed" | `data/orgs-overrides.json`, then `python3 scripts/build_orgs.py` | Their code isn't on github.com or gitlab.com (GNOME, KDE, Python, Debian, …), so the GitHub or GitLab owners that count must be chosen by hand. Final list before 1 Feb. | Mentor coordinator |
-| Unstop CSV column names | `UNSTOP_ID_COLUMN`, `UNSTOP_EMAIL_COLUMN` in `.env`, only if needed | We haven't seen an export yet; the import guesses the columns and says which it used | Unstop/logistics owner |
+| `GITHUB_TOKEN` (until the GitHub App exists) | `supabase/functions/.env` | Track B checks and detection need an authenticated GitHub token; the App's token replaces it later | Tooling owner |
+| Backup secrets `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` | GitHub repo → Settings → Secrets → Actions | Need the database password and a passphrase only you hold | Tooling owner |
 | `registerUrl`, `discordUrl`, `sponsorEmail`, social links | `js/config.js` | Unstop listing and Discord invite go live on 12 Dec | Event lead |
 
 ## Decisions in this build worth knowing
@@ -73,5 +80,5 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 - **Unstop is imported by hand.** Unstop has no API, so "import the CSV each day" is an upload on `/admin` (lead or organiser). Each upload links waiting participants straight away.
 - **GitLab means gitlab.com.** Sign-in linking works with one GitLab server, so self-hosted GitLab orgs (GNOME, VideoLAN) are among the 35 to confirm. The coordinator can map them to GitHub mirrors or leave them out.
 - **Submissions close at the freeze** (1 Mar 00:00 IST). Mentors keep reviewing and handling disputes until 7 Mar.
-- **Points always go through a mentor.** The size check only suggests a level. Track A PRs with no linked, labelled issue arrive with 0 suggested points and a flag, so a mentor confirms the 0.
+- **Points go through the rules, then a mentor where needed.** Clean contributions are approved automatically at the suggested level; flagged, L3, hand-applied and sampled ones go to a mentor. Track A PRs with no linked, labelled issue arrive with 0 suggested points and a flag, so a mentor confirms the 0.
 - **Reopen** (lead or organiser, from a dispute) sends a decided contribution back to the queue, and the decision log records it.

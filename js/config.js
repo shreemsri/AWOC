@@ -53,7 +53,7 @@ window.AWOC = {
     { name: "Onboarding", when: "25 – 31 Jan 2027", start: "2027-01-25", end: "2027-01-31",
       what: "Sign-in with GitHub opens on this site, Discord invites, Git & GitHub workshop, rules published." },
     { name: "Coding period", when: "1 – 28 Feb 2027", start: "2027-02-01", end: "2027-02-28",
-      what: "Claim issues with /assign, open and merge PRs, two mentorship sessions a week, and a leaderboard updated after each review pass." },
+      what: "Claim issues with /assign, open and merge PRs, two mentorship sessions a week, and a leaderboard updated every night." },
     { name: "Mini hackathon", when: "15 – 16 Feb 2027", start: "2027-02-15", end: "2027-02-16",
       what: "A 3-hour online showcase: pitch and demo what you’ve built." },
     { name: "Evaluation", when: "1 – 7 Mar 2027", start: "2027-03-01", end: "2027-03-07",

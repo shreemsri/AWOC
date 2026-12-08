@@ -46,7 +46,7 @@
       <form id="unstopForm" class="hide">
         <label class="field"><span>Unstop registration ID</span>
           <span class="row"><input class="input" id="unstopId" required autocomplete="off"><button class="btn btn-sm" type="submit">Link</button></span></label>
-        <p class="small">We couldn’t match your GitHub emails to an Unstop registration yet. Registrations are imported daily, so it may appear on its own; or enter the ID from your Unstop registration. Until it’s linked you can browse, but nothing scores.</p>
+        <p class="small">We couldn’t match your GitHub emails to an Unstop registration yet. Enter the ID from your Unstop registration and you can take part straight away: you’ll show as unverified until the organisers’ next Unstop import confirms it (about once a week). Only verified participants receive results, certificates and prizes.</p>
       </form>
       <fieldset class="field" id="tracksBox" style="border:0;padding:0;margin:16px 0 0">
         <legend>Tracks you plan to do. You can score in both; the leaderboards stay separate.</legend>
@@ -55,8 +55,8 @@
       </fieldset>
     </section>
     <section class="box">
-      <h2>Submit a Track B contribution</h2>
-      <p class="small">Track A merges are picked up automatically. For Track B, paste a merged pull request (GitHub) or merge request (gitlab.com) from an <a href="/orgs">eligible GSoC org</a>, opened and merged between 1 and 28 Feb 2027.</p>
+      <h2>Add a Track B contribution by hand</h2>
+      <p class="small">You usually don’t need this: merged PRs to <a href="/orgs">eligible GSoC orgs</a> are found automatically within about an hour. Use it for a change the maintainer applied by hand, or one that hasn’t appeared after a few hours. It must be opened and merged between 1 and 28 Feb 2027.</p>
       <form id="submitForm">
         <label class="field"><span>Link</span><input class="input" id="prUrl" type="url" placeholder="https://github.com/owner/repo/pull/123" required></label>
         <label class="check"><input type="checkbox" id="handApplied"> Applied by maintainer (closed, not merged)</label>

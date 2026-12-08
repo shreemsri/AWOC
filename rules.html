@@ -48,7 +48,8 @@
 
   <h2 id="accounts">2. Your accounts</h2>
   <ol>
-    <li><a href="/login">Sign in</a> to the AWoC website with GitHub and link your Unstop registration. Only linked accounts appear on the leaderboard.</li>
+    <li><a href="/login">Sign in</a> to the AWoC website with GitHub and link your Unstop registration: it links itself when your emails match, or you can enter your Unstop registration ID.</li>
+    <li>An entered ID shows as <b>unverified</b> on the leaderboard until the organisers’ next Unstop import confirms it. Only verified participants are ranked in the final results and receive certificates and prizes.</li>
     <li>To score merge requests on GitLab-hosted organisations, also link your GitLab account.</li>
     <li>Points are tied to your account ID, so changing your GitHub username mid-event is fine.</li>
   </ol>
@@ -110,9 +111,9 @@
 
   <h2 id="verified">8. How points are verified</h2>
   <ol>
-    <li>Track A merges are picked up automatically. Track B contributions must be submitted on your <a href="/dashboard">dashboard</a>.</li>
-    <li>Every contribution is reviewed by a mentor before it scores. L3 contributions in Track B need two mentors.</li>
-    <li>The leaderboard updates after each review pass, at least twice a week. Your dashboard shows where each contribution stands.</li>
+    <li>Merged contributions are found automatically: Track A from the club’s repos, and Track B from eligible GSoC orgs on GitHub, and on gitlab.com once you link GitLab. You can also add one by hand on your <a href="/dashboard">dashboard</a>, which is required for a change the maintainer applied by hand.</li>
+    <li>Every contribution is checked automatically against these rules. One that passes every check with no warning signs is approved at its suggested level 24 hours after merging. A mentor reviews anything flagged, every Track B L3 contribution (which needs two mentors), every hand-applied change, and a random sample of the rest.</li>
+    <li>Every decision, automatic or by a mentor, is logged and can be disputed. The leaderboard updates every night at 23:00 IST, and your dashboard shows where each contribution stands.</li>
   </ol>
 
   <h2 id="conduct">9. Conduct</h2>
