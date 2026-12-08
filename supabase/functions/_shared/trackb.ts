@@ -6,7 +6,7 @@ import { HttpError, sha256 } from "./util.ts";
 import { gh, ghGraphql } from "./github.ts";
 import { diffLines, gl } from "./gitlab.ts";
 import { categorise, CATEGORIES, difficultyOf, DIFFICULTY, explain, type FileChange, meaningfulLines, mergedOk, openedOk,
-  orgLevel, pointsB, sizeBonus, spamLabelled } from "./rules.ts";
+  orgLevel, pointsB, sizeBonus, spamLabelled, STARS_LABEL, WINDOW } from "./rules.ts";
 
 export type Check = { id: string; label: string; ok: boolean | null; detail: string };
 export type Participant = { user_id: string; github_id: number; gitlab_id: number | null; unstop_id: string | null; unstop_claimed: string | null };
@@ -90,6 +90,8 @@ export async function examineTrackB(
   checks.push({ id: "own", label: "Not your own repo", ok: !pr.ownRepo, detail: pr.ownRepo ? "Contributions to your own repositories don't count." : "Someone else's project." });
 
   // ---- the score: (category base + size bonus) × difficulty × stars ----
+  const fixed = await eventStars(db, isGitLab ? "gitlab" : "github", pr.repo, pr.stars);
+  pr.stars = fixed.stars;
   const ol = orgLevel(pr.stars);
   const known = pr.lines != null;
   const unlisted = pr.complete || !known ? 0 : Math.max(0, pr.lines! - pr.files.reduce((t, f) => t + f.lines, 0));
@@ -104,7 +106,7 @@ export async function examineTrackB(
   checks.push({ id: "difficulty", label: "Difficulty", ok: null, detail: pr.issues.length
     ? `Linked issue labels: ${issueLabels.length ? issueLabels.join(", ") : "none"} → ${DIFFICULTY[difficulty].label}`
     : `No linked issue → ${DIFFICULTY[difficulty].label}` });
-  checks.push({ id: "stars", label: "Repo size", ok: null, detail: `${pr.stars.toLocaleString("en-IN")} ★ → ×${[1, 1.25, 1.5][ol - 1]}` });
+  checks.push({ id: "stars", label: "Repo size", ok: null, detail: `${pr.stars.toLocaleString("en-IN")} ★${fixed.since ? ` (recorded ${fixed.since})` : ""} → ${STARS_LABEL[ol - 1]}` });
   checks.push({ id: "points", label: "Points", ok: null, detail: explain(category, lines, difficulty, ol) });
 
   if (checks.some((c) => c.ok === false)) return { ok: false, checks };
@@ -137,4 +139,17 @@ async function linkedIssuesGitHub(owner: string, repo: string, number: number): 
   const res = await ghGraphql(q);
   const nodes = res.data?.repository?.pullRequest?.closingIssuesReferences?.nodes ?? [];
   return nodes.filter(Boolean).map((n: any) => ({ url: String(n.url), labels: (n.labels?.nodes ?? []).map((l: any) => String(l.name)) }));
+}
+
+
+// A repo's star count is recorded the first time one of its PRs is checked during the event (from 1 Feb), and that
+// number is used for all its later PRs, so a repo can't move up a tier halfway through. Before 1 Feb (the dry run) the
+// live count is used and nothing is recorded.
+export async function eventStars(db: SupabaseClient, provider: "github" | "gitlab", repo: string, live: number) {
+  if (Date.now() < WINDOW.opens) return { stars: live, since: null as string | null };
+  await db.from("repo_stars").upsert({ provider, repo, stars: live }, { onConflict: "provider,repo", ignoreDuplicates: true });
+  const { data } = await db.from("repo_stars").select("stars,recorded_at").eq("provider", provider).eq("repo", repo).maybeSingle();
+  if (!data) return { stars: live, since: null };
+  const since = new Date(data.recorded_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+  return { stars: data.stars as number, since };
 }

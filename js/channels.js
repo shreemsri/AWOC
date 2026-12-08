@@ -106,7 +106,7 @@
     },
     score(c, x, y, w, h, k) {                // Scoring: the worked examples ticking up
       bg(c, x, y, w, h, '#0a1226');
-      const ex = [[2, 'TYPO · 2 LINES'], [11, 'DOCS · 120 LINES'], [21, 'BUG FIX · 80 LINES'], [47, 'FEATURE · HARD']], i = Math.floor(k / 1200) % ex.length;
+      const ex = [[2, 'TYPO · 2 LINES'], [11, 'DOCS · 120 LINES'], [18, 'BUG FIX · 80 LINES'], [38, 'FEATURE · HARD']], i = Math.floor(k / 1200) % ex.length;
       const f = clamp((k % 1200) / 500, 0, 1), v = Math.round(ex[i][0] * ease(f));
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.font = `${h * .48}px ${SERIF}`; c.fillStyle = GOLD; c.fillText(`+${v}`, x + w / 2, y + h * .42);
@@ -114,7 +114,7 @@
       c.fillText(ex[i][1], x + w / 2, y + h * .14);
       const bw = w * .72, bx = x + (w - bw) / 2, by = y + h * .76;
       c.fillStyle = 'rgba(255,255,255,.1)'; rr(c, bx, by, bw, h * .07, h * .035); c.fill();
-      c.fillStyle = GOLD; rr(c, bx, by, Math.max(h * .07, bw * (v / 47)), h * .07, h * .035); c.fill();
+      c.fillStyle = GOLD; rr(c, bx, by, Math.max(h * .07, bw * (v / 38)), h * .07, h * .035); c.fill();
       c.textAlign = 'left';
     },
     call(c, x, y, w, h, k, now) {            // Mentorship: a live call

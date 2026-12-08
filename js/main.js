@@ -190,10 +190,10 @@
   function calc() {
     const s = Math.max(0, Number(stars.value) || 0), l = Math.max(0, Number(lines.value) || 0), base = Number(type.value);
     const bonus = l < 10 ? 0 : l < 50 ? 2 : l <= 200 ? 4 : 6;
-    const d = Number(($('input[name="diff"]:checked') || {}).value || 12), m = s >= 15000 ? 150 : s >= 2000 ? 125 : 100;
+    const d = Number(($('input[name="diff"]:checked') || {}).value || 12), m = s > 10000 ? 120 : s >= 1000 ? 110 : 100;
     pts.textContent = Math.round((base + bonus) * d * m / 1000);
     pts.classList.remove('pop'); void pts.offsetWidth; pts.classList.add('pop');
-    note.textContent = `(${base} + ${bonus}) ×${d / 10} ×${m / 100}`;
+    note.textContent = `(${base} + ${bonus}) ×${(d / 10).toFixed(1)} ×${(m / 100).toFixed(1)}`;
   }
   $('#calc').addEventListener('input', calc);
   $('#calc').addEventListener('submit', e => e.preventDefault());

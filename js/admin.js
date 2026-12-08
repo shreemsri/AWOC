@@ -6,7 +6,8 @@ import { sb, configured, $, $$, esc, ist, short, say, call, header } from './app
 const CAT = { typo: ['Typo / minor docs', 2], docs: ['Substantial docs', 5], tests: ['Tests / CI', 6], bugfix: ['Bug fix', 10], feature: ['Feature', 15], major: ['Perf / security / refactor', 18], deps: ['Lockfiles only', 0] };
 const DIFF = { easy: ['Easy ×1.0', 10], normal: ['Normal ×1.2', 12], hard: ['Hard ×1.5', 15] };
 const bonus = l => l == null || l < 10 ? 0 : l < 50 ? 2 : l <= 200 ? 4 : 6;
-const scoreB = (cat, lines, diff, org) => cat === 'deps' ? 0 : Math.round((CAT[cat][1] + bonus(lines)) * DIFF[diff][1] * [100, 125, 150][org - 1] / 1000);
+const TIER = { 1: ['Under 1,000★ ×1.0', 100], 2: ['1,000–10,000★ ×1.1', 110], 3: ['Over 10,000★ ×1.2', 120] };
+const scoreB = (cat, lines, diff, org) => cat === 'deps' ? 0 : Math.round((CAT[cat][1] + bonus(lines)) * DIFF[diff][1] * TIER[org][1] / 1000);
 const OUTCOME = { approve: 'Approved', approve_hand_applied: 'Approved (hand-applied)', reject: 'Rejected', bad_faith: 'Bad faith', reopen: 'Reopened' };
 const FLAG = { no_linked_issue: 'No linked issue', issue_not_labelled: 'Issue not labelled', tiny_diff: 'Tiny diff', many_prs_one_repo_day: 'Many PRs to one repo in a day', spam_label: 'Labelled spam or invalid by maintainers',
   similar_diff: 'Diff looks like another participant’s', applied_by_maintainer: 'Applied by maintainer', repo_is_a_fork: 'Repo is a fork', issue_claimed_by_someone_else: 'Issue was claimed by someone else', self_merged: 'Merged by the author themselves',
@@ -16,7 +17,7 @@ let me, staff = {}, lead = false;
 const name = id => id ? (staff[id]?.name || 'a mentor') : 'Automatic';
 
 /* ---------- review queue ---------- */
-const opts = (map, sel) => Object.entries(map).map(([k, [t]]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${t}</option>`).join('');
+const opts = (map, sel) => Object.entries(map).map(([k, [t]]) => `<option value="${k}" ${k === String(sel) ? 'selected' : ''}>${t}</option>`).join('');
 function card(c) {
   const flags = [...c.flags];
   return `<article class="card-r ${flags.length ? 'flagged' : ''}" data-id="${c.id}" data-user="${c.user_id}">
@@ -24,7 +25,7 @@ function card(c) {
     <h3 style="margin-top:8px"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title || short(c.url))}</a></h3>
     <div class="facts-r">
       <span>${esc(c.repo)}</span><span>by <a href="https://github.com/${esc(c.participants?.github_login)}" target="_blank" rel="noopener">@${esc(c.participants?.github_login)}</a></span>
-      ${c.track === 'B' ? `<span>${esc(c.orgs?.name || c.org_slug)} · ${(c.stars ?? 0).toLocaleString('en-IN')} ★ · org L${c.org_level}</span>` : `<span>Issue: ${c.issue_url ? `<a href="${esc(c.issue_url)}" target="_blank" rel="noopener">${esc(c.issue_label || 'no label')}</a>` : 'none linked'}</span>`}
+      ${c.track === 'B' ? `<span>${esc(c.orgs?.name || c.org_slug)} · ${(c.stars ?? 0).toLocaleString('en-IN')} ★ · ${c.org_level ? TIER[c.org_level][0].split(' ').pop() : '?'}</span>` : `<span>Issue: ${c.issue_url ? `<a href="${esc(c.issue_url)}" target="_blank" rel="noopener">${esc(c.issue_label || 'no label')}</a>` : 'none linked'}</span>`}
       <span>${c.lines_changed ?? '?'} lines changed (${c.meaningful_lines ?? '?'} counted) · ${c.files_changed ?? '?'} files</span>
       <span>Automatic score: ${c.track === 'A' ? (c.suggested_level === 2 ? 'Hard' : 'Easy') : `${esc(CAT[c.category]?.[0] || '?')} · ${esc(DIFF[c.difficulty]?.[0] || '?')}`} · ${c.suggested_points} pts</span>
       ${c.labels?.length ? `<span>Labels: ${esc(c.labels.join(', '))}</span>` : ''}
@@ -40,6 +41,7 @@ function card(c) {
         <option value="reject">Reject · 0</option><option value="bad_faith">Bad faith · −5</option></select>
       ${c.track === 'B' ? `<select class="input" name="cat" aria-label="Type">${opts(CAT, c.category)}</select>
       <select class="input" name="diff" aria-label="Difficulty">${opts(DIFF, c.difficulty)}</select>
+      <select class="input" name="tier" aria-label="Repo stars" title="Change only for a mirror: use the main repo's stars">${opts(TIER, c.org_level)}</select>
       <span class="small js-pts">${c.category && c.difficulty && c.org_level ? scoreB(c.category, c.meaningful_lines, c.difficulty, c.org_level) + ' points if approved' : ''}</span>` : ''}
       <textarea class="input" name="note" placeholder="Reason the participant can see (required to reject or mark bad faith)"></textarea>
       <div class="row"><button class="btn btn-sm" type="submit">Save decision</button><span class="small js-out"></span></div>
@@ -62,15 +64,15 @@ async function loadQueue() {
     const { data: o } = await sb.from('contributions').select('url,title,track,stage,points').eq('user_id', art.dataset.user).neq('id', art.dataset.id).order('created_at');
     art.querySelector('.js-others-list').innerHTML = o?.length ? o.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || short(x.url))}</a> · ${esc(x.stage)}${x.points != null ? ' · ' + x.points + ' pts' : ''}</li>`).join('') : '<li>No other contributions.</li>';
   }));
-  // the points shown update as a reviewer corrects the type or difficulty
+  // the points shown update as a reviewer corrects the type, difficulty or repo stars
   $$('#queue form').forEach(f => f.addEventListener('change', () => {
     const c = data.find(x => x.id === Number(f.closest('article').dataset.id)), p = f.querySelector('.js-pts');
-    if (p && f.cat && c?.org_level) p.textContent = scoreB(f.cat.value, c.meaningful_lines, f.diff.value, c.org_level) + ' points if approved';
+    if (p && f.cat) p.textContent = scoreB(f.cat.value, c.meaningful_lines, f.diff.value, Number(f.tier.value)) + ' points if approved';
   }));
   $$('#queue form').forEach(f => f.addEventListener('submit', async e => {
     e.preventDefault();
     const art = f.closest('article'), out = f.querySelector('.js-out');
-    const { data: c, error } = await sb.rpc('decide', { cid: Number(art.dataset.id), o: f.o.value, cat: f.cat?.value || null, diff: f.diff?.value || null, note: f.note.value || null });
+    const { data: c, error } = await sb.rpc('decide', { cid: Number(art.dataset.id), o: f.o.value, cat: f.cat?.value || null, diff: f.diff?.value || null, note: f.note.value || null, tier: f.tier ? Number(f.tier.value) : null });
     if (error) { out.textContent = error.message; out.style.color = '#ff9b9b'; return; }
     out.style.color = ''; out.textContent = `Saved: ${c.stage.replace('_', ' ')}, ${c.points} points.`;
     setTimeout(loadQueue, 900);

@@ -30,10 +30,11 @@ export const CATEGORIES = {
 export type Category = keyof typeof CATEGORIES;
 export const DIFFICULTY = { easy: { x10: 10, label: "×1.0" }, normal: { x10: 12, label: "×1.2" }, hard: { x10: 15, label: "×1.5" } } as const;
 export type Difficulty = keyof typeof DIFFICULTY;
-export const STARS_X100 = [100, 125, 150];   // under 2,000 / 2,000–14,999 / 15,000+ stars
+export const STARS_X100 = [100, 110, 120];   // under 1,000 / 1,000–10,000 / over 10,000 stars (×1.2 is the cap)
+export const STARS_LABEL = ["×1.0", "×1.1", "×1.2"];
 export const TYPO_CAP = 3;                   // only a participant's first 3 typo/minor-docs contributions count
 
-export const orgLevel = (stars: number) => (stars >= 15000 ? 3 : stars >= 2000 ? 2 : 1);
+export const orgLevel = (stars: number) => (stars > 10000 ? 3 : stars >= 1000 ? 2 : 1);
 export const sizeBonus = (lines: number | null) => (lines == null || lines < 10 ? 0 : lines < 50 ? 2 : lines <= 200 ? 4 : 6);
 
 // whole-number arithmetic so the browser, this code and the database round exactly the same way
@@ -89,9 +90,8 @@ export function difficultyOf(issueLabels: string[]): Difficulty {
 export const SPAM = /\b(spam|invalid)\b|hacktoberfest-spam/;
 export const spamLabelled = (labels: string[]) => has(labels.map((l) => l.toLowerCase()), SPAM);
 
-// "(10 + 4) × 1.2 × 1.25 = 21"
+// "(10 + 4) ×1.2 ×1.1 = 18"
 export function explain(category: Category, lines: number | null, difficulty: Difficulty, org: number) {
   if (category === "deps") return "0 (only lockfiles or generated files changed)";
-  const s = [1, 1.25, 1.5][org - 1];
-  return `(${CATEGORIES[category].base} + ${sizeBonus(lines)}) ${DIFFICULTY[difficulty].label} ×${s} = ${pointsB(category, lines, difficulty, org)}`;
+  return `(${CATEGORIES[category].base} + ${sizeBonus(lines)}) ${DIFFICULTY[difficulty].label} ${STARS_LABEL[org - 1]} = ${pointsB(category, lines, difficulty, org)}`;
 }

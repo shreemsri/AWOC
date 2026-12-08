@@ -115,12 +115,13 @@
     </tbody>
   </table></div>
   <div class="scroll"><table class="table" style="margin-top:16px">
-    <thead><tr><th scope="col">Repo stars on GitHub or GitLab, recorded when your PR is checked</th><th scope="col" class="num">Multiplier</th></tr></thead>
+    <thead><tr><th scope="col">Repo stars on GitHub or GitLab</th><th scope="col" class="num">Multiplier</th></tr></thead>
     <tbody>
-      <tr><td>Under 2,000</td><td class="num">×1.0</td></tr><tr><td>2,000–14,999</td><td class="num">×1.25</td></tr><tr><td>15,000 or more</td><td class="num">×1.5</td></tr>
+      <tr><td>Under 1,000</td><td class="num">×1.0</td></tr><tr><td>1,000–10,000</td><td class="num">×1.1</td></tr><tr><td>Over 10,000</td><td class="num">×1.2</td></tr>
     </tbody>
   </table></div>
-  <p style="margin-top:16px">Examples: a 2-line typo fix for a good first issue in a small repo scores (2 + 0) × 1.0 × 1.0 = <b>2</b>. An 80-line bug fix with no issue label in a 5,000-star repo scores (10 + 4) × 1.2 × 1.25 = <b>21</b>. A 350-line feature for a hard issue in a 20,000-star repo scores (15 + 6) × 1.5 × 1.5 = 47.25 → <b>47</b>.</p>
+  <p style="margin-top:16px">A repo’s stars are counted once, the first time one of its PRs is checked during the event, and that count is used for all its PRs until the end, so a repo can’t change tier halfway through. ×1.2 is the most a repo can give: popular repos shouldn’t outweigh the work itself. The tier is for the main repo: if you contribute to a mirror, a reviewer can give it the main repo’s tier.</p>
+  <p style="margin-top:16px">Examples: a 2-line typo fix for a good first issue in a small repo scores (2 + 0) × 1.0 × 1.0 = <b>2</b>. An 80-line bug fix with no issue label in a 5,000-star repo scores (10 + 4) × 1.2 × 1.1 = 18.48 → <b>18</b>. A 350-line feature for a hard issue in a 20,000-star repo scores (15 + 6) × 1.5 × 1.2 = 37.8 → <b>38</b>.</p>
   <p>A contribution a reviewer marks as bad faith (spam, duplicate, plagiarised or low-effort) scores −5.</p>
 
   <h2 id="verified">7. How points are checked</h2>
