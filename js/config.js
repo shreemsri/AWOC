@@ -15,7 +15,7 @@ window.AWOC = {
   social: {
     linkedin: "https://www.linkedin.com/company/abes-acm/",
     linkedinAcmw: "https://www.linkedin.com/company/acm-w-abesec",
-    instagram: "#",   // PLACEHOLDER: not given yet; the link stays hidden while it's "#"
+    instagram: "https://www.instagram.com/acm_abesec/",
     github: "https://github.com/acm-abes"
   },
 
