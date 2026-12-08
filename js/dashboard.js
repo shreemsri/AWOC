@@ -57,7 +57,7 @@ function checksHtml(checks) {
 
 async function loadContributions() {
   const { data, error } = await sb.from('contributions')
-    .select('id,track,url,title,repo,stage,points,suggested_points,hand_applied,source,published_at,created_at,merged_at,category,difficulty,meaningful_lines,stars,flags,decisions(outcome,note,created_at,mentor_id)')
+    .select('id,track,url,title,repo,stage,points,suggested_points,hand_applied,source,published_at,created_at,merged_at,category,difficulty,meaningful_lines,stars,org_level,flags,decisions(outcome,note,created_at,mentor_id)')
     .order('created_at', { ascending: false });
   if (error) return say($('#topMsg'), esc(error.message), 'err');
   const list = $('#contribs');
@@ -68,7 +68,7 @@ async function loadContributions() {
   else list.innerHTML = data.map(c => {
     const decided = ['approved', 'rejected', 'bad_faith'].includes(c.stage);
     const at = c.published_at ? 4 : decided ? 3 : 2;
-    const how = c.category ? `${esc(CATEGORY[c.category] || c.category)} · ${c.meaningful_lines ?? '?'} lines · ${c.difficulty === 'easy' ? 'easy issue ×1.0' : c.difficulty === 'hard' ? 'hard issue ×1.5' : 'issue ×1.2'} · ${(c.stars ?? 0).toLocaleString('en-IN')} ★` : '';
+    const how = c.category ? `${esc(CATEGORY[c.category] || c.category)} · ${c.meaningful_lines ?? '?'} lines · ${c.difficulty === 'easy' ? 'easy issue ×1.0' : c.difficulty === 'hard' ? 'hard issue ×1.5' : 'issue ×1.2'} · ${(c.stars ?? 0).toLocaleString('en-IN')} ★${c.org_level ? ' ×' + ['1.0', '1.1', '1.2'][c.org_level - 1] : ''}` : '';
     const waits = !decided && c.flags?.length ? `<span class="small">A reviewer will check it: ${esc(c.flags.map(f => FLAGGED[f] || f).join(', '))}.</span>` : '';
     const steps = STEPS.map((s, i) => `<span class="${i < at ? 'done' : i === at ? 'now' : ''}">${s}</span>`).join('');
     const last = (c.decisions || []).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
