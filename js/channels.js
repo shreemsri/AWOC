@@ -14,6 +14,8 @@
   const MONO = 'ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace';
   const SERIF = '"Instrument Serif", Georgia, serif';
 
+  // the organising chapters' logos, shown on the Partners screen
+  const ORG_LOGOS = ['assets/org-acm.jpg', 'assets/org-acmw.jpg'].map(src => { const im = new Image(); im.src = src; return im; });
   const BARS = ['#c0c0c0', '#c0c000', '#00c0c0', '#00c000', '#c000c0', '#c00000', '#0000c0'];
   const GREEN = '#7cffa0', GOLD = '#f2c27e', DIM = 'rgba(160,255,190,.55)';
   function rr(ctx, x, y, w, h, r) {
@@ -170,14 +172,34 @@
       c.font = `${w / 16}px ${MONO}`; c.fillStyle = 'rgba(255,255,255,.55)'; c.textAlign = 'right';
       c.fillText(`${Math.round(pc * 100)}%`, x + w - pad, y + h * .84); c.textAlign = 'left';
     },
-    bars(c, x, y, w, h) {                    // Partners: the broadcast colour bars
+    bars(c, x, y, w, h, k) {                 // Partners: colour bars, then the organising chapters' logos
       const bw = w / BARS.length;
       BARS.forEach((col, i) => { c.fillStyle = col; c.fillRect(x + i * bw, y, bw + 1, h); });
       c.fillStyle = 'rgba(255,255,255,.15)'; c.fillRect(x, y, w, h);
-      const lw = w * .62, lh = h * .2, lx = x + (w - lw) / 2, ly = y + h * .4;
-      c.fillStyle = 'rgba(10,18,40,.85)'; c.fillRect(lx, ly, lw, lh);
-      c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `${w / 16}px ${MONO}`; c.fillStyle = '#fff';
-      c.fillText('YOUR LOGO HERE', x + w / 2, ly + lh / 2); c.textAlign = 'left';
+      if (k === undefined) return;                       // power-on flash: plain bars
+      const ready = ORG_LOGOS.filter(im => im.complete && im.naturalWidth);
+      c.fillStyle = `rgba(8,14,32,${.62 * clamp(k / 500, 0, 1)})`; c.fillRect(x, y, w, h);
+      if (!ready.length) return;
+      const a = clamp((k - 250) / 600, 0, 1);            // fade the panel in after the switch
+      c.globalAlpha = a;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = `${w / 19}px ${MONO}`; c.fillStyle = 'rgba(255,255,255,.9)';
+      c.fillText('ORGANISED BY', x + w / 2, y + h * .2);
+      // white card holding the logos side by side, scaled to fit
+      const cw = w * .84, ch = h * .5, cx = x + (w - cw) / 2, cy = y + h * .33, pad = ch * .14;
+      c.fillStyle = '#fff'; rr(c, cx, cy, cw, ch, ch * .12); c.fill();
+      const gap = pad, ih = ch - pad * 2;
+      const widths = ready.map(im => im.naturalWidth * ih / im.naturalHeight);
+      const scale = Math.min(1, (cw - pad * 2 - gap * (ready.length - 1)) / widths.reduce((s, v) => s + v, 0));
+      let lx = cx + (cw - (widths.reduce((s, v) => s + v, 0) * scale + gap * (ready.length - 1))) / 2;
+      ready.forEach((im, i) => {
+        const iw = widths[i] * scale, hh = ih * scale;
+        c.drawImage(im, lx, cy + (ch - hh) / 2, iw, hh);
+        lx += iw + gap;
+      });
+      c.font = `${w / 24}px ${MONO}`; c.fillStyle = 'rgba(255,255,255,.75)';
+      c.fillText('ACM · ACM-W  ABESEC', x + w / 2, y + h * .92);
+      c.globalAlpha = 1; c.textAlign = 'left';
     },
     ask(c, x, y, w, h, k, now) {             // FAQ: a blinking question
       bg(c, x, y, w, h, '#0a1226');
