@@ -9,7 +9,7 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 | Part | Files |
 | --- | --- |
 | Pages | `login.html`, `dashboard.html`, `leaderboard.html`, `admin.html`, `rules.html`, `orgs.html` with `js/*.js` and `css/app.css` |
-| Database: tables, security rules, scoring, review actions | `supabase/migrations/20261207000000_awoc_tracking.sql` |
+| Database: tables, security rules, scoring, review actions | `supabase/migrations/` (apply all with `supabase db push`) |
 | Eligible GSoC orgs (253, from Google's official lists) | `supabase/seed/orgs.sql`, `data/orgs.json`, rebuilt by `scripts/build_orgs.py` |
 | Server functions | `supabase/functions/`: `link-account`, `submit-track-b`, `github-webhook`, `daily-sweep`, `unstop-import`, `publish` |
 | GitHub App definition | `github-app/manifest.json` |
@@ -24,7 +24,7 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
    ```
    Put the project URL and anon key in `js/config.js` (`supabaseUrl`, `supabaseAnonKey`). The anon key is meant to be public.
 
-2. **GitHub sign-in.** On GitHub, create an OAuth App with the callback `https://<project-ref>.supabase.co/auth/v1/callback`. In Supabase: Authentication → Providers → GitHub, paste its client ID and secret. Under Authentication → URL Configuration, set the site URL to `https://awoc-site.vercel.app` and add `https://awoc-site.vercel.app/dashboard` to the redirect URLs.
+2. **GitHub sign-in.** Turn **off** the Email provider (Authentication → Sign In / Providers → Email): the site signs in with GitHub only. On GitHub, create an OAuth App with the callback `https://<project-ref>.supabase.co/auth/v1/callback`. In Supabase: Authentication → Providers → GitHub, paste its client ID and secret. Under Authentication → URL Configuration, set the site URL to `https://awoc-site.vercel.app` and add `https://awoc-site.vercel.app/dashboard` to the redirect URLs.
 
 3. **GitLab and Discord linking.** Create a gitlab.com application (scope `read_user`) and a Discord application (OAuth2), both with the same Supabase callback, and enable both providers. Turn on **Allow manual linking** (Authentication → Settings) so participants can add them to their GitHub account.
 
@@ -43,6 +43,7 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 7. **Staff roles.** Invite each mentor or organiser by GitHub username, before or after they sign in; they get the role on their next sign-in at `/login#admin`:
    `insert into staff_invites (login, role, name) values ('github-username', 'mentor', 'Name');`
    (lower-case username; role `mentor`, `lead` or `organiser`). For someone who has already signed in, `supabase/seed/staff.sql` sets the role straight away.
+   Invites are matched on the GitHub account Supabase receives from GitHub at sign-in, never on profile fields a user can edit.
 
 8. **Issues.** Label every Track A issue `easy` or `hard`. The bot ignores `/assign` on unlabelled issues.
 
@@ -59,6 +60,8 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 | Health | `/admin` shows when the job last ran, GitHub budget, queue size and the last error. |
 | Alerts, backups, no pausing | `.github/workflows/backup.yml` runs daily: a health check (GitHub emails you if it fails), which also keeps the free project awake, and an encrypted 14-day backup once the `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE` repository secrets are added. |
 | Webhook | Answers GitHub at once and works in the background; the hourly Track A catch-up covers anything missed. |
+| Abuse limits | 30 Track B checks per person per hour (each spends shared GitHub budget), at most 5 open disputes per person, dispute evidence up to 2,000 characters. |
+| Restoring a backup | Backups hold data only. Create a project, `supabase link` and `supabase db push`, then `gpg --decrypt <file> \| gunzip \| psql -v ON_ERROR_STOP=1 --single-transaction "<connection string>"`. |
 
 ## Placeholders still to fill
 
