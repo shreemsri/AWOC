@@ -57,7 +57,11 @@ export async function header() {
     btn.textContent = 'Sign out'; btn.href = '#';
     btn.addEventListener('click', async e => { e.preventDefault(); localStorage.removeItem('awoc-staff'); await sb.auth.signOut(); location.href = '/'; });
     // staff see an Admin link; the homepage reads the cached role to do the same
-    const { data: st } = await sb.from('staff').select('role').eq('user_id', session.user.id).maybeSingle();
+    const { data: st, error: stErr } = await sb.from('staff').select('role').eq('user_id', session.user.id).maybeSingle();
+    // a stored session the server no longer accepts (revoked, deleted account): sign this browser out, so public pages work
+    if (stErr && (stErr.code === 'PGRST301' || stErr.code === 'PGRST303' || /jwt|token/i.test(stErr.message || ''))) {
+      localStorage.removeItem('awoc-staff'); await sb.auth.signOut({ scope: 'local' }); location.reload(); return new Promise(() => {});
+    }
     if (st) {
       localStorage.setItem('awoc-staff', st.role);
       if (links && !$('a[href="/admin"]', links)) {
