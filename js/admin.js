@@ -5,7 +5,8 @@ import { sb, configured, $, $$, esc, ist, short, say, call, header } from './app
 const POINTS_B = [[5, 10, 18], [8, 15, 25], [12, 22, 35]];
 const OUTCOME = { approve: 'Approved', approve_hand_applied: 'Approved (hand-applied)', reject: 'Rejected', bad_faith: 'Bad faith', reopen: 'Reopened' };
 const FLAG = { no_linked_issue: 'No linked issue', issue_not_labelled: 'Issue not labelled', tiny_diff: 'Tiny diff', many_prs_one_repo_day: 'Many PRs to one repo in a day',
-  similar_diff: 'Diff looks like another participant’s', applied_by_maintainer: 'Applied by maintainer', repo_is_a_fork: 'Repo is a fork', issue_claimed_by_someone_else: 'Issue was claimed by someone else', self_merged: 'Merged by the author themselves' };
+  similar_diff: 'Diff looks like another participant’s', applied_by_maintainer: 'Applied by maintainer', repo_is_a_fork: 'Repo is a fork', issue_claimed_by_someone_else: 'Issue was claimed by someone else', self_merged: 'Merged by the author themselves',
+  possibly_reverted: 'A commit may have reverted it', reverted: 'Reverted' };
 let me, staff = {}, lead = false;
 
 const name = id => id ? (staff[id]?.name || 'a mentor') : 'Automatic';
@@ -29,17 +30,18 @@ function card(c) {
       <span>Suggested: ${c.track === 'A' ? (c.suggested_level === 2 ? 'Hard' : 'Easy') : 'L' + c.suggested_level} · ${c.suggested_points} pts</span>
       <span>Opened ${ist(c.opened_at)} · ${c.hand_applied ? 'closed' : 'merged'} ${ist(c.merged_at)}</span>
       ${c.proof_url ? `<span>Proof: <a href="${esc(c.proof_url)}" target="_blank" rel="noopener">${esc(short(c.proof_url))}</a></span>` : ''}
+      ${c.revert_seen && flags.includes('possibly_reverted') ? `<span>Possible revert: <a href="${esc(c.revert_seen)}" target="_blank" rel="noopener">${esc(short(c.revert_seen))}</a> (check it landed on the main branch)</span>` : ''}
     </div>
     ${first ? `<p class="note warn">First approval at L3 by ${esc(name(first.mentor_id))}. A different mentor gives the second.</p>` : ''}
     <button class="btn btn-ghost btn-sm js-others" type="button">Their other contributions</button><ul class="contribs small js-others-list"></ul>
-    <form class="decide">
+    ${c.user_id === me?.user_id ? '<p class="note warn">This is your own contribution, so another mentor will review it.</p>' : `<form class="decide">
       <select class="input" name="o" aria-label="Outcome">
         <option value="approve">Approve</option>${c.proof_url ? '<option value="approve_hand_applied">Approve as hand-applied</option>' : ''}
         <option value="reject">Reject · 0</option><option value="bad_faith">Bad faith · −5</option></select>
       <select class="input" name="lvl" aria-label="Level">${levelOptions(c).map(([v, t]) => `<option value="${v}" ${v === lvl ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <textarea class="input" name="note" placeholder="Reason the participant can see (required to reject or mark bad faith)"></textarea>
       <div class="row"><button class="btn btn-sm" type="submit">Save decision</button><span class="small js-out"></span></div>
-    </form></article>`;
+    </form>`}</article>`;
 }
 async function loadQueue() {
   const { data, error } = await sb.from('contributions')

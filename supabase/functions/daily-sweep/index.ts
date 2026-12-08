@@ -4,6 +4,8 @@
 //     25 participants per GitHub request, up to 16 requests a run: about 2,400 participants an hour
 //  3. catches merged Track A PRs the webhook missed, refreshes flags, auto-approves (once an hour)
 //  4. publishes the leaderboard and posts it to Discord                            (once a night, 23:00 IST)
+//  5. checks merged GitHub contributions for reverts, oldest-checked first        (every run, with the time left,
+//     25 per GitHub request, up to 4 requests a run, until disputes close)
 // Every run stops starting new work after BUDGET_MS, well inside Supabase's 150-second limit.
 import { admin, handler, HttpError, json } from "../_shared/util.ts";
 import { gh, ghApp, ghGraphql } from "../_shared/github.ts";
@@ -13,9 +15,11 @@ import { recordTrackA } from "../_shared/tracka.ts";
 import { DETECT_BATCH, fetchDetect, pickCandidates } from "../_shared/detect.ts";
 import { examineTrackB } from "../_shared/trackb.ts";
 import { publishAndAnnounce } from "../_shared/publishing.ts";
+import { fetchReverts, REVERT_BATCH } from "../_shared/reverts.ts";
 
 const BUDGET_MS = 100_000;
 const MAX_BATCHES = 16;
+const REVERT_BATCHES = 4;
 const DISPUTES_CLOSE = Date.parse("2027-03-07T23:59:59+05:30");
 const istNow = () => new Date(Date.now() + 5.5 * 3600e3);       // fields read with getUTC* give IST
 const istDay = (t: number) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
@@ -147,6 +151,31 @@ Deno.serve(handler(async (req) => {
   if (now >= WINDOW.opens && now <= DISPUTES_CLOSE + 3600e3 && ist.getUTCHours() >= 23
       && (!state?.last_publish || istDay(Date.parse(state.last_publish)) !== istDay(now))) {
     await attempt("publish", async () => { out.published = await publishAndAnnounce(db, null); });
+  }
+
+  // 5. reverts: a merged revert PR scores the contribution 0; a revert commit alone sends it to a mentor
+  if (now >= WINDOW.opens && now <= DISPUTES_CLOSE) {
+    await attempt("reverts", async () => {
+      for (let b = 0; b < REVERT_BATCHES && timeLeft() > 30_000; b++) {
+        const { data: items, error } = await db.from("contributions").select("id,url,title")
+          .eq("provider", "github").eq("hand_applied", false).in("stage", ["awaiting_review", "awaiting_second", "approved"])
+          .order("revert_checked_at", { ascending: true, nullsFirst: true }).order("id").limit(REVERT_BATCH);
+        if (error) throw new Error(error.message);
+        if (!items?.length) break;
+        const res = await fetchReverts(items, ghGraphql, timeLeft);
+        remaining = res.remaining ?? remaining;
+        for (const [id, r] of res.results) {
+          if (!r) continue;
+          const { data: acted, error: e } = await db.rpc(r.kind === "reverted" ? "mark_reverted" : "flag_possible_revert", { cid: id, by_url: r.by });
+          if (e) throw new Error(e.message);
+          if (acted) out[r.kind === "reverted" ? "reverted" : "possiblyReverted"] = ((out[r.kind === "reverted" ? "reverted" : "possiblyReverted"] as number) ?? 0) + 1;
+        }
+        // checked, or skipped after timing out alone: either way to the back of the queue
+        const { error: e2 } = await db.from("contributions").update({ revert_checked_at: new Date().toISOString() }).in("id", items.map((i) => i.id));
+        if (e2) throw new Error(e2.message);
+        if (items.length < REVERT_BATCH) break;
+      }
+    });
   }
 
   await db.from("sweep_state").update({

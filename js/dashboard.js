@@ -55,7 +55,7 @@ function checksHtml(checks) {
 
 async function loadContributions() {
   const { data, error } = await sb.from('contributions')
-    .select('id,track,url,title,repo,stage,points,suggested_points,hand_applied,source,published_at,created_at,decisions(outcome,note,created_at)')
+    .select('id,track,url,title,repo,stage,points,suggested_points,hand_applied,source,published_at,created_at,decisions(outcome,note,created_at,mentor_id)')
     .order('created_at', { ascending: false });
   if (error) return say($('#topMsg'), esc(error.message), 'err');
   const list = $('#contribs');
@@ -66,7 +66,7 @@ async function loadContributions() {
     const steps = STEPS.map((s, i) => `<span class="${i < at ? 'done' : i === at ? 'now' : ''}">${s}</span>`).join('');
     const last = (c.decisions || []).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
     const pts = decided ? `<b>${c.points > 0 ? '+' : ''}${c.points}</b> points` : `suggested ${c.suggested_points ?? '–'} points`;
-    const why = last && ['reject', 'bad_faith'].includes(last.outcome) && last.note ? `<span class="small">Mentor’s reason: ${esc(last.note)}</span>` : '';
+    const why = last && ['reject', 'bad_faith'].includes(last.outcome) && last.note ? `<span class="small">${last.mentor_id ? 'Mentor’s reason' : 'Reason'}: ${esc(last.note)}</span>` : '';
     return `<li><span class="row"><span class="chip">Track ${c.track}</span><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title || short(c.url))}</a>
       ${c.hand_applied ? '<span class="chip">Applied by maintainer</span>' : ''}${c.source === 'sweep' && c.track === 'B' ? '<span class="chip">Found automatically</span>' : ''}</span>
       <span class="small">${esc(c.repo)} · ${esc(STAGE_TEXT[c.stage])} · ${pts}</span>

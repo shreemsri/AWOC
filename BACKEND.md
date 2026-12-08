@@ -60,6 +60,8 @@ The tracking system from the plan: GitHub sign-in, Unstop linking, Track A webho
 | Health | `/admin` shows when the job last ran, GitHub budget, queue size and the last error. |
 | Alerts, backups, no pausing | `.github/workflows/backup.yml` runs daily: a health check (GitHub emails you if it fails), which also keeps the free project awake, and an encrypted 14-day backup once the `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE` repository secrets are added. |
 | Webhook | Answers GitHub at once and works in the background; the hourly Track A catch-up covers anything missed. |
+| Reverts | Until 7 Mar, every merged GitHub contribution is re-checked for reverts (25 per GitHub request, about 600 an hour). A merged revert PR in the same repo sets it to 0 with the link as the reason; a revert commit alone sends it back to a mentor. A mentor's later decision on the same revert sticks. gitlab.com merge requests aren't checked. |
+| Own work | Staff can't decide, reopen or settle disputes and Unstop links about their own contributions or accounts (enforced in the database). |
 | Abuse limits | 30 Track B checks per person per hour (each spends shared GitHub budget), at most 5 open disputes per person, dispute evidence up to 2,000 characters. |
 | Restoring a backup | Backups hold data only. Create a project, `supabase link` and `supabase db push`, then `gpg --decrypt <file> \| gunzip \| psql -v ON_ERROR_STOP=1 --single-transaction "<connection string>"`. |
 
