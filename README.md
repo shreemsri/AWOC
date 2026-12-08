@@ -20,7 +20,8 @@ The website and contribution tracker for **ABES Winter of Code (AWoC) 2027**, a 
 8. [Deploy](#deploy)
 9. [Changing the rules safely](#changing-the-rules-safely)
 10. [Before launch](#before-launch)
-11. [Notes and limits](#notes-and-limits)
+11. [Audit, 8–9 Dec 2026](#audit-89-dec-2026)
+12. [Notes and limits](#notes-and-limits)
 
 ---
 
@@ -67,7 +68,7 @@ A participant can also submit a PR by hand on `/dashboard`, for example when a m
 
 | Type | Base | How it is decided |
 | --- | --- | --- |
-| Typo / minor docs | 2 | Only docs files changed, under 10 lines; or any change under 10 lines titled as a typo, spelling, grammar, wording or whitespace fix |
+| Typo / minor docs | 2 | Only docs files changed, under 10 lines; or any change under 10 lines titled as a typo, spelling, grammar, wording, whitespace or punctuation fix |
 | Substantial docs | 5 | Only docs files changed, 10+ lines |
 | Tests / CI | 6 | Only test or CI files changed |
 | Bug fix | 10 | `bug` / `fix` label or a `fix:` title; also the default |
@@ -135,7 +136,7 @@ Merged by the author themselves · applied by the maintainer by hand · repo is 
 | Admin | `/admin` | Mentors, leads, organisers | Review queue (flagged contributions), the Scored tab (every automatic score), publish, Unstop CSV import, link conflicts, disputes, decision log, system health. |
 | App setup | `/app-setup` | One acm-abes owner, once | Creates the GitHub App from `github-app/manifest.json` (only needed for a sponsor track). |
 
-`/dashboard`, `/admin`, `/login` and `/app-setup` are kept out of search engines (`vercel.json`). Until Supabase is configured in `js/config.js`, the tracker pages show "opens 25 Jan" messages instead of failing.
+`/dashboard`, `/admin`, `/login` and `/app-setup` are kept out of search engines (`vercel.json`). If a browser holds a saved sign-in that the server no longer accepts (expired or revoked), `js/app.js` signs it out and reloads, so public pages keep working. Until Supabase is configured in `js/config.js`, the tracker pages show "opens 25 Jan" messages instead of failing.
 
 ### The home page's scene
 
@@ -233,7 +234,9 @@ Shared code in `_shared/`:
 Unstop has no API, so organisers upload its CSV export on `/admin` (about once a week, and once before results). A participant is linked by, in order:
 1. the GitHub username on the Unstop form, if exactly one registration has it;
 2. their verified email;
-3. an Unstop ID they type on the dashboard. This shows as unverified until an import confirms it. If that registration gives a different GitHub username, it isn't linked: it goes to the organisers on `/admin`.
+3. an Unstop ID they type on the dashboard. This shows as unverified until an import confirms it. If that registration gives a different GitHub username, it isn't linked: it goes to the organisers on `/admin` as a conflict.
+
+When an organiser settles a conflict by giving the registration to one account, the other account's claim is cleared. The import on `/admin` sends the CSV in batches of 1,000 rows, so a large export doesn't time out.
 
 ### Reverts
 
@@ -243,7 +246,8 @@ Until the end of 4 Mar, every merged GitHub contribution is re-checked for rever
 
 - Each sweep run stops after 100 seconds, inside Supabase's limit. A batch that times out is split and retried down to one person, so one heavy account never blocks the rest.
 - `.github/workflows/backup.yml` runs daily at 03:00 IST. It runs a health check (GitHub emails the owner if it fails), which also stops the free Supabase project pausing, and makes an encrypted 14-day backup once the repository secrets `SUPABASE_DB_URL` and `BACKUP_PASSPHRASE` are set. GitHub pauses scheduled workflows in a public repo after 60 days with no commits, so when the repo has been quiet for 40 days the same workflow commits a one-line `.github/heartbeat` file to keep the schedule running.
-- `/admin` shows when the sweep last ran, the GitHub budget left, the queue size and the last error.
+- `/admin` shows when the sweep last ran, the GitHub budget left, the queue size and the last error. `health()` gives those details only to staff; anyone else (including the public daily check, whose logs are public) sees only timestamps.
+- GitHub lookups use the repo's current name, so a repo renamed during the event keeps its issue labels and difficulty.
 
 ---
 
@@ -282,8 +286,10 @@ Until the end of 4 Mar, every merged GitHub contribution is re-checked for rever
 │   ├── functions/          edge functions and _shared/ code (see above)
 │   │   └── .env.example    every server secret, with what it's for
 │   └── seed/               orgs.sql (253 orgs), staff.sql (staff roles)
-├── .github/workflows/backup.yml   daily health check and encrypted backup
+├── .github/workflows/backup.yml   daily health check, encrypted backup, keep-alive commit
+├── .github/heartbeat       written by the keep-alive commit (created on first use)
 ├── vercel.json             clean URLs and security headers
+├── .vercelignore           keeps supabase/, scripts/, docs etc. off the website
 ├── BACKEND.md              tracker setup, in order, and what is still a placeholder
 └── README.md
 ```
@@ -336,7 +342,7 @@ The tracker pages use the live Supabase project set in `js/config.js`. Sign-in w
 ```
 npx -y vercel@latest deploy --prod --yes
 ```
-No build command; the output is the project root. `vercel.json` sets clean URLs and security headers.
+No build command; the output is the project root. `vercel.json` sets clean URLs and security headers, and `.vercelignore` keeps the backend source, scripts and docs off the site (they return 404).
 
 **Database.** New migrations go to the live project with:
 ```
@@ -390,11 +396,43 @@ Dates work the same way: `js/config.js`, `WINDOW` in `rules.ts`, and the literal
 - Set up Discord: server, roles, #leaderboard webhook.
 - Run every path once: sign-in, Unstop match, automatic score, flagged review with a corrected type, difficulty or tier, hand-applied change, Monday/Thursday publish, dispute and reopen.
 
-**Still to decide:** tie-breakers beyond a shared rank, any bonuses, how co-authored PRs count, and whether eligibility stays at the 2024–2026 GSoC lists.
+**Still to decide:** whether mentors and organisers may also compete (nothing stops it now; they just can't review their own work), tie-breakers beyond a shared rank, any bonuses, how co-authored PRs count, and whether eligibility stays at the 2024–2026 GSoC lists.
 
-**On 4 Mar:** if the closing ceremony is before 20:00 IST, press **Publish** on `/admin` first. The scheduled publish runs at 20:00.
+**Before the token expires:** renew `GITHUB_TOKEN` (set its expiry after March 2027), or detection stops.
+
+**On 4 Mar:** if the closing ceremony is before 20:00 IST, press **Publish** on `/admin` first. The scheduled publish runs at 20:00. Both count every decision made so far.
 
 **When a sponsor joins:** replace a "Your logo here" slot in the Partners section of `index.html` and the hackathon line, then follow step 4 of [BACKEND.md](BACKEND.md) for their repos.
+
+---
+
+## Audit, 8–9 Dec 2026
+
+A full pass over the event (detection, scoring, review, Unstop matching, publishing, pages, security, scheduling and deployment) found the problems below. Each is fixed, tested and deployed.
+
+| # | Problem | Fix | Where |
+| --- | --- | --- | --- |
+| 1 | Star counts were never saved: the server role had no permission on the new `repo_stars` table. | Permission granted. | `20261209000000_audit_fixes.sql` |
+| 2 | A reopened, clean contribution was approved again automatically. | `reopen()` adds a `reopened` flag, so it waits for a reviewer. | `20261209000000_audit_fixes.sql`, `js/admin.js`, `js/dashboard.js` |
+| 3 | A PR could link a self-labelled “hard” issue in another repo to get ×1.5. | Only issues in the PR's own repo set difficulty (GitHub and GitLab). | `_shared/trackb.ts` |
+| 4 | A renamed repo lost its issue labels and difficulty. | Lookups use the repo's current name. | `_shared/trackb.ts` |
+| 5 | Small typo fixes scored as bug fixes (10). | Under 10 lines with a typo, spelling, grammar, wording, whitespace or punctuation title scores as a typo (2). | `_shared/rules.ts` |
+| 6 | PRs merged in the last minutes of 3 Mar could be missed. | Detection runs until 4 Mar 06:00 IST. | `daily-sweep/index.ts` |
+| 7 | The final 4 Mar publish left out decisions made after noon. | From 4 Mar every publish counts every decision. | `daily-sweep/index.ts` |
+| 8 | gitlab.com merge requests were never detected: detection waited for a `GITLAB_TOKEN` that isn't set. | Detection runs without a token. | `daily-sweep/index.ts` |
+| 9 | Typing someone else's Unstop ID could claim their registration. | Accepted only if the registration's GitHub username is empty or matches; otherwise a conflict for organisers. | `link-account/index.ts`, `rematch_unstop()` |
+| 10 | Settling a conflict left the other account's claim in place. | Their claim is cleared; the card says when nobody holds the registration. | `resolve_conflict()`, `js/admin.js` |
+| 11 | A very large Unstop import could time out. | Sent in batches of 1,000 rows. | `js/admin.js` |
+| 12 | The leaderboard, review queue, waiting list and disputes stopped at 1,000 rows. | `allRows()` reads every page. | `js/app.js`, `js/leaderboard.js`, `js/admin.js` |
+| 13 | A browser with an expired or revoked sign-in showed errors on public pages. | It is signed out and the page reloads normally. | `js/app.js` |
+| 14 | `health()` showed internal errors to anyone, including in public GitHub Actions logs. | Details for staff only; others see timestamps. | `20261209000100_health_privacy.sql` |
+| 15 | A dry run was impossible, since only February PRs count. | `DRY_RUN_FROM` turns on a January window; from 1 Feb it switches off and `clear_dry_run()` removes the dry-run data. | `_shared/rules.ts`, `_shared/detect.ts`, `daily-sweep/index.ts`, `20261209000200_dry_run.sql`, BACKEND.md step 9 |
+| 16 | GitHub pauses scheduled workflows after 60 days without commits, which would stop the health check and backups. | A keep-alive commit after 40 quiet days. | `.github/workflows/backup.yml` |
+| 17 | Pages still described the old 4 Mar rule and didn't show the star bonus. | Rules, admin, home and dashboard text updated; the dashboard shows e.g. “★ ×1.1”. | `rules.html`, `admin.html`, `index.html`, `js/dashboard.js` |
+
+Checked and found sound: every table has row-level security; logged-out visitors are refused by private tables, admin functions and every edge function; server-only files are not served; GitHub sign-in sends the right callback and scopes; all pages load without errors on desktop and mobile; the scheduled sweep has no failed runs.
+
+**Risks that remain** (rules or outside services, not code): the personal `GITHUB_TOKEN` expiring; the linked-issue lookup not yet run on real PRs with the live token (the dry run covers it); maintainer collusion and multiple accounts, which reviewers must watch for; registrations with an empty GitHub field can be claimed by typing their ID (make the field required on Unstop); the keep-alive commit's push permission can only be confirmed when it first runs.
 
 ---
 
