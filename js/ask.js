@@ -15,15 +15,20 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   // a small, safe subset of markdown: paragraphs, "- " lists, **bold**, and links to trusted sites
+  const safeUrl = u => { try { const x = new URL(u.replace(/&amp;/g, '&')); return /^https?:$/.test(x.protocol) && SAFE.test(x.hostname); } catch (_) { return false; } };
+  const link = (href, label) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
   function render(text) {
-    const inline = s => esc(s)
-      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
-      .replace(/https?:\/\/[^\s<>"')\]]+/g, u => {
-        const clean = u.replace(/[.,;:!?]+$/, ''), tail = u.slice(clean.length);
-        let host = '';
-        try { host = new URL(clean.replace(/&amp;/g, '&')).hostname; } catch (_) { return u; }
-        return SAFE.test(host) ? `<a href="${clean}" target="_blank" rel="noopener noreferrer">${clean}</a>${tail}` : u;
-      });
+    const inline = s => {
+      const parts = [];   // [label](url) links are swapped out first so the bare-URL pass doesn't touch them
+      let h = esc(String(s).replace(/\u0000/g, '')).replace(/\[([^\]\n]{1,120})\]\((https?:\/\/[^\s<>"()]+)\)/g, (m, label, url) =>
+        safeUrl(url) ? (parts.push(link(url, label)), `\u0000${parts.length - 1}\u0000`) : `${label} (${url})`);
+      h = h.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+        .replace(/https?:\/\/[^\s<>"')\]\u0000]+/g, u => {
+          const clean = u.replace(/[.,;:!?]+$/, ''), tail = u.slice(clean.length);
+          return safeUrl(clean) ? link(clean, clean) + tail : u;
+        });
+      return h.replace(/\u0000(\d+)\u0000/g, (m, i) => parts[+i]);
+    };
     const out = []; let list = null;
     for (const line of String(text).split(/\n/)) {
       const t = line.trim();
