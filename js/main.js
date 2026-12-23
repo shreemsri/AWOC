@@ -15,7 +15,7 @@
   /* ---------- links from config ---------- */
   $$('.js-register').forEach(a => { a.href = C.registerUrl; a.target = '_blank'; a.rel = 'noopener'; });
   $$('.js-discord').forEach(a => { a.href = C.discordUrl; });
-  const sponsorHref = 'mailto:' + C.sponsorEmail + '?subject=' + encodeURIComponent('Sponsoring ABES Winter of Code 2027');
+  const sponsorHref = 'mailto:' + C.sponsorEmail + '?subject=' + encodeURIComponent('Sponsoring ACM Winter of Code 2027');
   $$('.js-sponsor, #sponsorBtn').forEach(a => { a.href = sponsorHref; });
   $$('[data-social]').forEach(a => {
     const url = C.social[a.dataset.social];

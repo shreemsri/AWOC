@@ -1,6 +1,6 @@
-# ABES Winter of Code 2027
+# ACM Winter of Code 2027
 
-The website and contribution tracker for **ABES Winter of Code (AWoC) 2027**, a month-long open-source event run by ACM ABES and ACM-W ABES. Participants register on Unstop, sign in here with GitHub, and contribute to Google Summer of Code organisations in February. Their merged pull requests are found, checked and scored automatically, and a leaderboard is published twice a week.
+The website and contribution tracker for **ACM Winter of Code (AWoC) 2027**, a month-long open-source event run by ACM ABES and ACM-W ABES. Participants register on Unstop, sign in here with GitHub, and contribute to Google Summer of Code organisations in February. Their merged pull requests are found, checked and scored automatically, and a leaderboard is published twice a week.
 
 - **Live site:** https://awoc-site.vercel.app
 - **Hosting:** the pages are static files on Vercel (no build step). The tracker runs on Supabase (Postgres, edge functions and a scheduled job). Everything stays within free tiers.
