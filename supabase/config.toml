@@ -13,3 +13,7 @@ verify_jwt = false
 [db.seed]
 enabled = true
 sql_paths = ["./seed/orgs.sql"]
+
+# the website's help bot: public, no sign-in (it checks the page's origin and rate-limits each visitor itself)
+[functions.ask]
+verify_jwt = false

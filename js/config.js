@@ -11,6 +11,8 @@ window.AWOC = {
   // The anon key is meant to be public; row-level security in the database protects the data.
   supabaseUrl: "https://ydtivlzcqzmwyehunyly.supabase.co",       // e.g. "https://abcdefghijklmnop.supabase.co"
   supabaseAnonKey: "sb_publishable_lDHEsNKcU38oIdTrJDWDuQ_vb2v-hU1",   // the project's anon / publishable key
+  // The "Ask AWoC" help bot (supabase/functions/ask). Keep false until GEMINI_API_KEY is set on Supabase.
+  askBot: false,
 
   social: {
     linkedin: "https://www.linkedin.com/company/abes-acm/",

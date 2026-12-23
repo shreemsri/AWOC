@@ -204,6 +204,7 @@ Migrations, in order:
 | `20261209000000_audit_fixes.sql` | Server access to `repo_stars`; reopened contributions wait for a reviewer; typed Unstop IDs checked against the registration's GitHub username |
 | `20261209000100_health_privacy.sql` | `health()` shows details only to staff |
 | `20261209000200_dry_run.sql` | `clear_dry_run()`: from 1 Feb, removes everything left from the January dry run |
+| `20261223000000_ask_bot.sql` | `ask_usage` and `ask_allow()`: rate limits for the help bot (adds only; changes nothing else) |
 
 ### Edge functions (`supabase/functions/`, Deno)
 
@@ -215,6 +216,7 @@ Migrations, in order:
 | `publish` | The Publish button on `/admin` | Publishes now and posts to Discord |
 | `unstop-import` | The CSV import on `/admin` | Validates and saves Unstop rows, then re-matches participants |
 | `github-webhook` | GitHub (sponsor track only) | Sponsor-track merges and the `/assign` bot |
+| `ask` | The "Ask AWoC" button on the public pages | The help bot: picks the matching sections of the live site (`ask/kb.ts`) and asks Google's Gemini to answer from them (`ask/bot.ts`), with per-visitor and site-wide limits |
 
 Shared code in `_shared/`:
 
@@ -241,6 +243,15 @@ When an organiser settles a conflict by giving the registration to one account, 
 ### Reverts
 
 Until the end of 4 Mar, every merged GitHub contribution is re-checked for reverts using GitHub's REST timeline: at most 40 checks per run, pausing if fewer than 1,000 GitHub requests are left that hour. A merged revert PR in the same repo sets the score to 0. A revert commit that may not have landed sends the contribution back to a reviewer. gitlab.com merge requests aren't checked.
+
+### Help bot
+
+The "Ask AWoC" button on the home page, rulebook, orgs page and leaderboard opens a chat window (`js/ask.js`). Each question goes to the `ask` function, which:
+1. checks the request comes from this website, and the limits in `ask_allow()`: 5 a minute and 40 a day per visitor (by a hash of the IP address, kept two days), 500 a day for the whole site;
+2. reads the live rulebook, home page (with each FAQ answer), timeline and org list from the website, cached for 15 minutes, and picks the sections that best match the question (BM25 keyword search). The bot never needs updating by hand: when the site changes, its answers follow;
+3. sends those sections and the question to Google's Gemini (free tier) with instructions to answer only from them, keep the security rules and refuse off-topic or cheating requests.
+
+The window escapes everything the bot says and only links to trusted sites. It is off until `askBot` is `true` in `js/config.js` (BACKEND.md step 10).
 
 ### Reliability
 
@@ -273,6 +284,7 @@ Until the end of 4 Mar, every merged GitHub contribution is re-checked for rever
 │   ├── channels.js         what the computer screen shows in each section
 │   ├── app.js              shared helpers for the tracker pages (Supabase client, formatting)
 │   ├── login.js  dashboard.js  admin.js  leaderboard.js  orgs.js  app-setup.js
+│   ├── ask.js              the "Ask AWoC" help bot window (css/ask.css); shown when askBot is true
 ├── assets/                 meadow.jpg (+ @2x), favicon.svg, ACM and ACM-W logos
 ├── data/
 │   ├── orgs.json           eligible orgs, read by /orgs
@@ -306,6 +318,7 @@ Until the end of 4 Mar, every merged GitHub contribution is re-checked for rever
 | `discordUrl` | Discord invite (placeholder) |
 | `sponsorEmail` | Contact address shown to sponsors (placeholder) |
 | `supabaseUrl`, `supabaseAnonKey` | The Supabase project. The anon key is meant to be public; row-level security protects the data. |
+| `askBot` | Shows the "Ask AWoC" help bot on the public pages. Keep `false` until `GEMINI_API_KEY` is set (BACKEND.md step 10). |
 | `social` | LinkedIn, Instagram and GitHub links |
 | `photo` | The background photo, its size, and where the computer and its screen are, in photo pixels |
 | `dates` | Registration, coding, grace period, results and dispute cut-offs (IST) |
@@ -321,6 +334,7 @@ Copy `.env.example` to `.env`, fill it in and run `supabase secrets set --env-fi
 - `CRON_SECRET`: shared with the schedule (also stored in Vault as `awoc_cron_secret`).
 - `GITHUB_APP_*`: sponsor track only.
 - `DISCORD_*`: optional, for roles and leaderboard posts.
+- `GEMINI_API_KEY`: optional, for the help bot (free tier from Google AI Studio). Also `GEMINI_MODEL`, `ASK_DAILY_LIMIT`, `ASK_PER_DAY`, `ASK_PER_MINUTE`.
 
 ---
 

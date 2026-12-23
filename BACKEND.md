@@ -59,6 +59,17 @@ The tracking system: GitHub sign-in, Unstop linking, automatic detection and sco
    The public leaderboard and #leaderboard show the dry-run standings during the dry run.
    **Nothing to undo:** the dry run switches itself off at 1 Feb 00:00 IST, and the first sweep after that deletes every contribution opened before 1 Feb (with its decisions, disputes and the leaderboard) and the test org. Participants and their Unstop links stay. You can remove the setting afterwards with `supabase secrets unset DRY_RUN_FROM`.
 
+10. **Help bot (optional, free).** The "Ask AWoC" button on the public pages answers students' questions from the live rulebook, FAQ, timeline and org list, using Google's Gemini API on its free tier. It stays hidden until you switch it on:
+   1. Sign in to Google AI Studio (aistudio.google.com) with a club Google account, create an API key, and check that project's free limits on its rate-limit page.
+   2. Store the key on Supabase from your own terminal (never paste it into a chat or a file in the repo):
+      ```
+      supabase secrets set GEMINI_API_KEY=<the key>
+      ```
+      Optional settings: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `ASK_DAILY_LIMIT` (questions for the whole site per 24 hours, default 500; keep it under the project's free daily limit), `ASK_PER_DAY` (per visitor, default 40) and `ASK_PER_MINUTE` (per visitor, default 5).
+   3. In `js/config.js` set `askBot: true` and redeploy the site.
+
+   Things to know: on the free tier Google may use the questions and answers to improve its AI, and people may review them, so the bot tells students not to share personal details. Google's terms require users to be 18 or over and don't allow apps likely to be used by under-18s, so decide whether that fits your participants before switching it on; a paid Gemini key or another provider removes those limits. The bot only answers from the website's own text, can't see accounts or scores, and refuses off-topic and cheating requests. To switch it off, set `askBot: false` and redeploy, or `supabase secrets unset GEMINI_API_KEY`.
+
 ## Automation and stability (all free)
 
 | What | How |
@@ -89,6 +100,7 @@ The tracking system: GitHub sign-in, Unstop linking, automatic detection and sco
 | `GITHUB_TOKEN` (until the GitHub App exists) | `supabase/functions/.env` | Checks, detection and scoring need an authenticated GitHub token; the App's token replaces it later | Tooling owner |
 | Backup secrets `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` | GitHub repo → Settings → Secrets → Actions | Need the database password and a passphrase only you hold | Tooling owner |
 | `registerUrl`, `discordUrl`, `sponsorEmail`, social links | `js/config.js` | Unstop listing and Discord invite go live on 12 Dec | Event lead |
+| `GEMINI_API_KEY`, then `askBot: true` | Supabase secrets, `js/config.js` | The help bot needs a Gemini API key from a club Google account (step 10) | Tooling owner |
 
 ## Decisions in this build worth knowing
 
