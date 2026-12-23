@@ -388,7 +388,6 @@ Dates work the same way: `js/config.js`, `WINDOW` in `rules.ts`, and the literal
 **By 12 Dec 2026 (launch):**
 - `js/config.js`: real `registerUrl`, `discordUrl` and `sponsorEmail`.
 - Add a **GitHub username** question to the Unstop form. It is the first way participants are matched.
-- Ask Unstop whether the export shows payment or registration status.
 
 **By the dry run (16–24 Jan 2027):**
 - Fill in the server secrets and staff invites (see the placeholders table in [BACKEND.md](BACKEND.md)).
