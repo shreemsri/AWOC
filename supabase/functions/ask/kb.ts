@@ -142,7 +142,8 @@ export const GENERAL: Chunk[] = [
 ];
 
 function mk(id: string, title: string, url: string, text: string, kind: Chunk["kind"], extraSearch = ""): Chunk {
-  return { id, title, url, text, kind, search: kind === "org" ? extraSearch : `${title} ${text} ${extraSearch}` };
+  // titles count three times: a section called "Scoring" is the best answer to a scoring question, however long it is
+  return { id, title, url, text, kind, search: kind === "org" ? extraSearch : `${title} ${title} ${title} ${text} ${extraSearch}` };
 }
 
 // ---------- search ----------
@@ -167,35 +168,39 @@ export class Index {
   private docs: { c: Chunk; tf: Map<string, number>; len: number }[];
   private df = new Map<string, number>();
   private avg: number;
+  private pageWords = new Set<string>(); // every word used outside the org list
   constructor(public chunks: Chunk[]) {
     this.docs = chunks.map((c) => {
       const t = tokens(c.search);
       const tf = new Map<string, number>();
       for (const w of t) tf.set(w, (tf.get(w) ?? 0) + 1);
-      for (const w of tf.keys()) this.df.set(w, (this.df.get(w) ?? 0) + 1);
+      for (const w of tf.keys()) { this.df.set(w, (this.df.get(w) ?? 0) + 1); if (c.kind !== "org") this.pageWords.add(w); }
       return { c, tf, len: t.length };
     });
     this.avg = this.docs.reduce((a, d) => a + d.len, 0) / Math.max(1, this.docs.length);
   }
-  score(query: string): { c: Chunk; s: number }[] {
+  score(query: string): { c: Chunk; s: number; hit: string[] }[] {
     const q = [...new Set(tokens(query))];
-    const N = this.docs.length, k1 = 1.2, b = 0.75;
+    const N = this.docs.length, k1 = 1.2, b = 0.5;
     return this.docs.map((d) => {
       let s = 0;
+      const hit: string[] = [];
       for (const w of q) {
         const f = d.tf.get(w);
         if (!f) continue;
+        hit.push(w);
         const idf = Math.log(1 + (N - this.df.get(w)! + 0.5) / (this.df.get(w)! + 0.5));
         s += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * d.len / this.avg));
       }
-      return { c: d.c, s };
+      return { c: d.c, s, hit };
     }).filter((r) => r.s > 0).sort((a, b) => b.s - a.s);
   }
   // the sections to show the model for this question
   pick(query: string, { pages = 6, orgs = 3, orgMin = 3 } = {}): Chunk[] {
     const ranked = this.score(query);
     const top = ranked.filter((r) => r.c.kind !== "org").slice(0, pages).map((r) => r.c);
-    const orgHits = ranked.filter((r) => r.c.kind === "org" && r.s >= orgMin).slice(0, orgs).map((r) => r.c);
+    // an org only when the question names something that is specific to it ("KDE", "52north"), not a common word ("fix" in "Open Climate Fix")
+    const orgHits = ranked.filter((r) => r.c.kind === "org" && r.s >= orgMin && r.hit.some((w) => !this.pageWords.has(w))).slice(0, orgs).map((r) => r.c);
     if (!top.length) {
       // nothing matched (e.g. a question in Hindi): give the core rules
       for (const id of ["rules-who", "rules-dates", "rules-counts", "rules-scoring", "home-about", "practice"]) {
